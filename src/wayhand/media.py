@@ -28,7 +28,7 @@ class Desktop:
 
     def notify(self, msg: str) -> None:
         print(msg, flush=True)
-        _fire("notify-send", "-t", "1500", "gesture-mouse", msg)
+        _fire("notify-send", "-t", "1500", "wayhand", msg)
 
     def playing_players(self) -> list[str]:
         players = _out("playerctl", "-l").splitlines()

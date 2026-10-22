@@ -98,11 +98,11 @@ def main() -> None:
         running_mode=vision.RunningMode.VIDEO, min_pose_detection_confidence=0.7))
     cap = open_camera(args.camera, args.width, args.height, args.fps)
 
-    ctl = Controller(mouse, cfg, on_toggle=lambda on: desktop.notify(f"Gesture mouse {'ON' if on else 'OFF'}"))
+    ctl = Controller(mouse, cfg, on_toggle=lambda on: desktop.notify(f"Hand mouse {'ON' if on else 'OFF'}"))
     couch = CouchGestures(CouchConfig())
     modes = ModeSwitch("couch" if args.mode == "couch" else "desk", mcfg)
     presence = None if args.no_presence else Presence(desktop, pcfg)
-    print(f"gesture-mouse running in {modes.mode} mode. Ctrl+C to quit.", flush=True)
+    print(f"wayhand running in {modes.mode} mode. Ctrl+C to quit.", flush=True)
 
     t0 = time.monotonic()
     raw_body = None
@@ -171,7 +171,7 @@ def main() -> None:
             if args.preview:
                 draw(frame, hand_lms, label, pose, body,
                      presence.state if presence else "off", raw_body, scale is not None)
-                cv2.imshow("gesture-mouse", frame)
+                cv2.imshow("wayhand", frame)
                 if cv2.waitKey(1) & 0xFF in (27, ord("q")):
                     break
     except KeyboardInterrupt:

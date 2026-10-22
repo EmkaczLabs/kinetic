@@ -1,7 +1,7 @@
 import numpy as np
 
-from gesture_mouse.couch import CouchGestures, ModeSwitch
-from gesture_mouse.presence import Presence, PresenceConfig
+from wayhand.couch import CouchGestures, ModeSwitch
+from wayhand.presence import Presence, PresenceConfig
 
 
 class FakeDesktop:
@@ -106,7 +106,7 @@ def test_lowered_hand_rearms():
 
 
 def make_body(shoulder_width, face_vis):
-    from gesture_mouse.couch import Body
+    from wayhand.couch import Body
     pts = np.zeros((33, 2))
     pts[11] = (0.5 - shoulder_width / 2, 0.5)
     pts[12] = (0.5 + shoulder_width / 2, 0.5)
@@ -116,7 +116,7 @@ def make_body(shoulder_width, face_vis):
 
 
 def test_far_person_needs_face_but_desk_does_not():
-    from gesture_mouse.couch import ModeConfig
+    from wayhand.couch import ModeConfig
     cfg = ModeConfig()
     assert make_body(0.25, 0.95).is_person(cfg)        # far away, face visible
     assert not make_body(0.25, 0.3).is_person(cfg)     # pillow-sized, no face

@@ -1,5 +1,5 @@
 [project]
-name = "gesture-mouse"
+name = "wayhand"
 version = "0.1.0"
 description = "Control the computer with hand gestures from a webcam: mouse, couch media control, presence"
 readme = "README.md"
@@ -13,7 +13,7 @@ dependencies = [
 ]
 
 [project.scripts]
-gesture-mouse = "gesture_mouse:main"
+wayhand = "wayhand:main"
 
 [build-system]
 requires = ["uv_build>=0.12.20,<0.13.0"]

@@ -10,6 +10,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
+NOSE, EYE_L, EYE_R = 0, 2, 5
 EAR_L, EAR_R, SH_L, SH_R, EL_L, EL_R, WR_L, WR_R = 7, 8, 11, 12, 13, 14, 15, 16
 VISIBLE = 0.5
 
@@ -39,6 +40,18 @@ class Body:
         ears = self._dist(EAR_L, EAR_R)
         return ears * 2.2 if ears is not None else None
 
+    @property
+    def face(self) -> float:
+        """How sure the model is that it sees a face (nose and both eyes)."""
+        return float(min(self.vis[NOSE], self.vis[EYE_L], self.vis[EYE_R]))
+
+    def is_person(self, cfg: "ModeConfig") -> bool:
+        """Far-away detections need a visible face; pillows and furniture have none."""
+        scale = self.scale
+        if scale is None or scale < cfg.min_body:
+            return False
+        return scale >= cfg.desk_above or self.face >= cfg.min_face
+
     def raised_wrist(self) -> tuple[int, int] | None:
         """(wrist, elbow) of a hand held up at shoulder height or above, the higher one wins."""
         best = None
@@ -56,7 +69,8 @@ class Body:
 class ModeConfig:
     couch_below: float = 0.48   # body scale under this = far from the camera (couch measured ~0.35)
     desk_above: float = 0.55    # body scale over this = at the desk (desk measured 0.60-0.70)
-    min_body: float = 0.28      # smaller "bodies" are false detections (pillows), not a person
+    min_body: float = 0.15      # smaller "bodies" are always ignored
+    min_face: float = 0.8       # face visibility a body smaller than desk_above needs (pillows have no face)
     dwell: float = 1.5          # seconds the new distance must hold before switching
 
 

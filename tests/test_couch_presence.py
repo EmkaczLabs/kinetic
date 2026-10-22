@@ -103,3 +103,22 @@ def test_lowered_hand_rearms():
     still = [(0.5, 0.3)] * 30
     out, _ = run_couch(g, still + [None] * 45 + still)
     assert out == ["play_pause", "play_pause"]
+
+
+def make_body(shoulder_width, face_vis):
+    from gesture_mouse.couch import Body
+    pts = np.zeros((33, 2))
+    pts[11] = (0.5 - shoulder_width / 2, 0.5)
+    pts[12] = (0.5 + shoulder_width / 2, 0.5)
+    vis = np.full(33, 0.9)
+    vis[[0, 2, 5]] = face_vis
+    return Body(pts, vis)
+
+
+def test_far_person_needs_face_but_desk_does_not():
+    from gesture_mouse.couch import ModeConfig
+    cfg = ModeConfig()
+    assert make_body(0.25, 0.95).is_person(cfg)        # far away, face visible
+    assert not make_body(0.25, 0.3).is_person(cfg)     # pillow-sized, no face
+    assert make_body(0.65, 0.3).is_person(cfg)         # at the desk, head turned
+    assert not make_body(0.10, 0.95).is_person(cfg)    # tiny

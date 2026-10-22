@@ -73,7 +73,7 @@ def hand_crop(frame, body: Body, wrist: int, elbow: int):
     return frame[y0:y1, x0:x1], (x0, y0, x1, y1)
 
 
-def draw(frame, hand_lms, label: str, pose, body, box, presence: str, scale) -> None:
+def draw(frame, hand_lms, label: str, pose, body, box, presence: str, raw_body, person: bool) -> None:
     h, w = frame.shape[:2]
     for lm in hand_lms:
         cv2.circle(frame, (int(lm.x * w), int(lm.y * h)), 4, (255, 255, 255), -1)
@@ -84,7 +84,10 @@ def draw(frame, hand_lms, label: str, pose, body, box, presence: str, scale) -> 
     if box is not None:
         cv2.rectangle(frame, box[:2], box[2:], (255, 0, 200), 2)
     cv2.putText(frame, label, (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 1.0, MODE_COLORS.get(label, (200, 200, 200)), 2)
-    info = f"presence {presence}  body {scale:.2f}" if scale is not None else f"presence {presence}  body -"
+    info = f"presence {presence}"
+    if raw_body is not None and raw_body.scale is not None:
+        verdict = "person" if person else "ignored"
+        info += f"  body {raw_body.scale:.2f}  face {raw_body.face:.2f}  ({verdict})"
     cv2.putText(frame, info, (10, 90), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1)
     if pose is not None:
         fingers = "".join("1" if v else "0" for v in pose.up.values())
@@ -105,7 +108,8 @@ def main() -> None:
     p.add_argument("--dry-run", action="store_true", help="detect gestures but send no mouse events or actions")
     tunables = [(cfg, "sensitivity"), (cfg, "accel"), (cfg, "scroll_speed"), (cfg, "pinch_on"),
                 (cfg, "pinch_off"), (cfg, "min_cutoff"), (cfg, "beta"), (pcfg, "pause_after"),
-                (pcfg, "lock_after"), (mcfg, "couch_below"), (mcfg, "desk_above"), (mcfg, "min_body")]
+                (pcfg, "lock_after"), (mcfg, "couch_below"), (mcfg, "desk_above"), (mcfg, "min_body"),
+                (mcfg, "min_face")]
     for obj, name in tunables:
         p.add_argument("--" + name.replace("_", "-"), type=float, default=getattr(obj, name))
     args = p.parse_args()
@@ -131,6 +135,7 @@ def main() -> None:
     print(f"gesture-mouse running in {modes.mode} mode. Ctrl+C to quit.", flush=True)
 
     t0 = time.monotonic()
+    raw_body = None
     last_ts = -1
     last_hand = -1e9
     frame_no = 0
@@ -152,9 +157,10 @@ def main() -> None:
             run_pose = modes.mode == "couch" or frame_no % DESK_POSE_EVERY == 0
             if run_pose:
                 res = poses.detect_for_video(image, ts)
+                raw_body = None
                 if res.pose_landmarks:
-                    body = Body.from_landmarks(res.pose_landmarks[0], w / h)
-                    if body.scale is None or body.scale < mcfg.min_body:
+                    body = raw_body = Body.from_landmarks(res.pose_landmarks[0], w / h)
+                    if not body.is_person(mcfg):
                         body = None
                 scale = body.scale if body is not None else None
 
@@ -199,7 +205,7 @@ def main() -> None:
 
             if args.preview:
                 draw(frame, hand_lms, label, pose, body, box,
-                     presence.state if presence else "off", scale)
+                     presence.state if presence else "off", raw_body, scale is not None)
                 cv2.imshow("gesture-mouse", frame)
                 if cv2.waitKey(1) & 0xFF in (27, ord("q")):
                     break

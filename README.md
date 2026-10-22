@@ -1,10 +1,19 @@
 # gesture-mouse
 
-Control the mouse with hand gestures from a webcam. MediaPipe Hand Landmarker
-finds the hand, and a virtual mouse on `/dev/uinput` sends the events, so it
+Control the computer with hand gestures from a webcam. MediaPipe finds your
+hand and body, and a virtual mouse on `/dev/uinput` sends the events, so it
 works on Wayland (KDE Plasma) as well as X11.
 
-## Gestures
+It has two modes and switches between them by your distance from the camera:
+
+- **desk**: hand gestures drive the mouse.
+- **couch**: the cursor is off; big gestures control media.
+
+**Presence** runs in both modes. Leave the camera view and playing media
+pauses after 8 s; after 90 s the screen locks. Come back and the media you
+were playing resumes (after you unlock, if it locked).
+
+## Desk gestures
 
 | Gesture | Action |
 |---|---|
@@ -15,15 +24,28 @@ works on Wayland (KDE Plasma) as well as X11.
 | Fist | Clutch: cursor stops, move the hand back to the centre |
 | Fist held for 2 s | Toggle gesture control on/off |
 
+## Couch gestures
+
+| Gesture | Action |
+|---|---|
+| Raise an open hand (palm to camera), hold still ~0.7 s | Play / pause |
+| Swipe the raised hand right | Seek +10 s |
+| Swipe the raised hand left | Seek -10 s |
+
+Lower or close the hand before the next play/pause. Media control uses
+`playerctl`, so it works with any MPRIS player (browsers, mpv, VLC, Spotify).
+
 ## Run
 
 ```sh
 uv run gesture-mouse --preview   # with a debug window
 uv run gesture-mouse             # headless
-uv run gesture-mouse --dry-run --preview   # detect only, no mouse events
+uv run gesture-mouse --dry-run --preview   # detect only, no mouse events or actions
+uv run gesture-mouse --mode desk # force a mode (auto, desk, couch)
+uv run gesture-mouse --no-presence
 ```
 
-The hand model (~8 MB) downloads to `models/` on first start.
+The models (~14 MB) download to `models/` on first start.
 
 The camera serves one program at a time. Close OBS first, or start the OBS
 Virtual Camera and run with `--camera /dev/video9`.
@@ -41,6 +63,10 @@ The `--preview` window shows the pinch ratios and which fingers are up
 - `--min-cutoff`, `--beta`: One Euro filter. Lower `--min-cutoff` = less
   jitter at rest; higher `--beta` = less lag on fast moves.
 - `--scroll-speed`.
+- `--couch-below` / `--desk-above`: the `body` value in the preview is your
+  size in the frame. Under `--couch-below` switches to couch, over
+  `--desk-above` back to desk.
+- `--pause-after`, `--lock-after` (seconds; `--lock-after 0` never locks).
 
 ## Tests
 

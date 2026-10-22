@@ -1,7 +1,7 @@
 [project]
 name = "gesture-mouse"
 version = "0.1.0"
-description = "Control the mouse with hand gestures from a webcam (MediaPipe + uinput)"
+description = "Control the computer with hand gestures from a webcam: mouse, couch media control, presence"
 readme = "README.md"
 authors = [
     { name = "Marlena Mąkosza", email = "marlenamakosza@gmail.com" }

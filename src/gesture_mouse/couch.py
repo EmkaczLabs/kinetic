@@ -1,0 +1,148 @@
+"""Body pose helpers, desk/couch mode switching and couch gestures.
+
+Couch gestures (cursor is off):
+  raise an open hand and hold it still   play / pause
+  raised hand swiped left or right       seek -10 s / +10 s
+"""
+
+from collections import deque
+from dataclasses import dataclass
+
+import numpy as np
+
+EAR_L, EAR_R, SH_L, SH_R, EL_L, EL_R, WR_L, WR_R = 7, 8, 11, 12, 13, 14, 15, 16
+VISIBLE = 0.5
+
+
+@dataclass
+class Body:
+    pts: np.ndarray   # (33, 2) in frame-height units (x scaled by aspect)
+    vis: np.ndarray   # (33,)
+
+    @classmethod
+    def from_landmarks(cls, landmarks, aspect: float) -> "Body":
+        pts = np.array([(lm.x * aspect, lm.y) for lm in landmarks])
+        vis = np.array([lm.visibility or 0.0 for lm in landmarks])
+        return cls(pts, vis)
+
+    def _dist(self, a: int, b: int) -> float | None:
+        if self.vis[a] > VISIBLE and self.vis[b] > VISIBLE:
+            return float(np.linalg.norm(self.pts[a] - self.pts[b]))
+        return None
+
+    @property
+    def scale(self) -> float | None:
+        """Body size in the frame: shoulder width, or ear distance when the shoulders are cut off."""
+        sw = self._dist(SH_L, SH_R)
+        if sw is not None:
+            return sw
+        ears = self._dist(EAR_L, EAR_R)
+        return ears * 2.2 if ears is not None else None
+
+    def raised_wrist(self) -> tuple[int, int] | None:
+        """(wrist, elbow) of a hand held up at shoulder height or above, the higher one wins."""
+        best = None
+        for wr, el, sh in ((WR_L, EL_L, SH_L), (WR_R, EL_R, SH_R)):
+            if min(self.vis[wr], self.vis[el]) < VISIBLE:
+                continue
+            wy = self.pts[wr][1]
+            if wy < self.pts[el][1] and wy < self.pts[sh][1] + 0.05:
+                if best is None or wy < self.pts[best[0]][1]:
+                    best = (wr, el)
+        return best
+
+
+@dataclass
+class ModeConfig:
+    couch_below: float = 0.35   # body scale under this = far from the camera
+    desk_above: float = 0.45    # body scale over this = at the desk
+    dwell: float = 1.5          # seconds the new distance must hold before switching
+
+
+class ModeSwitch:
+    def __init__(self, mode: str = "desk", cfg: ModeConfig = ModeConfig()):
+        self.mode = mode
+        self.cfg = cfg
+        self.since: float | None = None
+
+    def update(self, scale: float | None, t: float) -> bool:
+        """Returns True when the mode changed."""
+        if scale is None:
+            self.since = None
+            return False
+        want = self.mode
+        if self.mode == "desk" and scale < self.cfg.couch_below:
+            want = "couch"
+        elif self.mode == "couch" and scale > self.cfg.desk_above:
+            want = "desk"
+        if want == self.mode:
+            self.since = None
+            return False
+        if self.since is None:
+            self.since = t
+        if t - self.since >= self.cfg.dwell:
+            self.mode, self.since = want, None
+            return True
+        return False
+
+
+@dataclass
+class CouchConfig:
+    hold_time: float = 0.7      # open hand held still this long = play/pause
+    hold_still: float = 0.15    # max wrist drift during the hold, in body scales
+    swipe_dist: float = 0.9     # wrist travel for a swipe, in body scales
+    swipe_time: float = 0.45    # ... within this many seconds
+    seek_seconds: int = 10
+    cooldown: float = 1.2
+
+
+class CouchGestures:
+    def __init__(self, cfg: CouchConfig = CouchConfig()):
+        self.cfg = cfg
+        self.track: deque[tuple[float, np.ndarray]] = deque()
+        self.open_since: float | None = None
+        self.armed = True          # hand must close or drop before the next play/pause
+        self.quiet_until = 0.0
+
+    def reset(self) -> None:
+        self.track.clear()
+        self.open_since = None
+        self.armed = True
+
+    def update(self, wrist: np.ndarray | None, scale: float, hand_open: bool, t: float) -> str | None:
+        """wrist: raised wrist position or None. Returns 'play_pause', 'seek+', 'seek-' or None."""
+        cfg = self.cfg
+        if wrist is None:
+            self.reset()
+            return None
+        self.track.append((t, wrist))
+        while self.track and t - self.track[0][0] > max(cfg.swipe_time, cfg.hold_time):
+            self.track.popleft()
+        if t < self.quiet_until:
+            return None
+
+        recent = [p for ts, p in self.track if t - ts <= cfg.swipe_time]
+        dx = recent[-1][0] - recent[0][0]
+        dy = recent[-1][1] - recent[0][1]
+        if abs(dx) > cfg.swipe_dist * scale and abs(dy) < 0.6 * abs(dx):
+            self.quiet_until = t + cfg.cooldown
+            self.track.clear()
+            self.open_since = None
+            return "seek+" if dx > 0 else "seek-"
+
+        if not hand_open:
+            self.open_since = None
+            self.armed = True
+            return None
+        if self.open_since is None:
+            self.open_since = t
+        held = [p for ts, p in self.track if ts >= self.open_since]
+        drift = max(float(np.linalg.norm(p - held[0])) for p in held)
+        if drift > cfg.hold_still * scale:
+            self.open_since = t
+            return None
+        if self.armed and t - self.open_since >= cfg.hold_time:
+            self.armed = False
+            self.quiet_until = t + cfg.cooldown
+            return "play_pause"
+        return None

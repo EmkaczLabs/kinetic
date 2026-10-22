@@ -1,24 +1,39 @@
-"""Control the mouse with hand gestures from a webcam (MediaPipe + uinput)."""
+"""Control the computer with hand gestures from a webcam (MediaPipe + uinput).
+
+Modes switch by distance from the camera:
+  desk   hand gestures drive the mouse
+  couch  raised open hand = play/pause, swipe = seek
+Presence runs in both: media pauses when you leave and resumes when you return.
+"""
 
 import argparse
 import os
-import subprocess
 import time
 import urllib.request
 from pathlib import Path
 
 import cv2
 import mediapipe as mp
+import numpy as np
 from mediapipe.tasks.python import BaseOptions, vision
 
+from .couch import Body, CouchConfig, CouchGestures, ModeConfig, ModeSwitch
 from .gestures import Config, Controller, analyse
+from .media import Desktop
+from .presence import Presence, PresenceConfig
 from .vmouse import NullMouse, VirtualMouse
 
 DEFAULT_CAMERA = "/dev/v4l/by-id/usb-Insta360_Insta360_Link_2C_Pro-video-index0"
-DEFAULT_MODEL = Path(__file__).resolve().parents[2] / "models" / "hand_landmarker.task"
-MODEL_URL = ("https://storage.googleapis.com/mediapipe-models/hand_landmarker/"
-             "hand_landmarker/float16/latest/hand_landmarker.task")
-MODE_COLORS = {"move": (0, 200, 0), "scroll": (255, 160, 0), "clutch": (0, 200, 255), "off": (0, 0, 255)}
+MODELS_DIR = Path(__file__).resolve().parents[2] / "models"
+MODEL_URLS = {
+    "hand_landmarker.task": "https://storage.googleapis.com/mediapipe-models/hand_landmarker/"
+                            "hand_landmarker/float16/latest/hand_landmarker.task",
+    "pose_landmarker_lite.task": "https://storage.googleapis.com/mediapipe-models/pose_landmarker/"
+                                 "pose_landmarker_lite/float16/latest/pose_landmarker_lite.task",
+}
+DESK_POSE_EVERY = 5   # at the desk the body model only feeds presence and distance, so run it less often
+MODE_COLORS = {"move": (0, 200, 0), "scroll": (255, 160, 0), "clutch": (0, 200, 255), "off": (0, 0, 255),
+               "couch": (255, 0, 200)}
 
 
 def open_camera(device: str, width: int, height: int, fps: int) -> cv2.VideoCapture:
@@ -36,27 +51,41 @@ def open_camera(device: str, width: int, height: int, fps: int) -> cv2.VideoCapt
     return cap
 
 
-def ensure_model(path: Path) -> None:
-    if path.exists():
-        return
-    print(f"Downloading hand model to {path}", flush=True)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    urllib.request.urlretrieve(MODEL_URL, path)
+def model_path(name: str) -> str:
+    path = MODELS_DIR / name
+    if not path.exists():
+        print(f"Downloading {name} to {path}", flush=True)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        urllib.request.urlretrieve(MODEL_URLS[name], path)
+    return str(path)
 
 
-def notify(enabled: bool) -> None:
-    msg = "Gesture control ON" if enabled else "Gesture control OFF"
-    print(msg, flush=True)
-    subprocess.Popen(["notify-send", "-t", "1500", "gesture-mouse", msg],
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-
-def draw(frame, landmarks, mode: str, pose) -> None:
+def hand_crop(frame, body: Body, wrist: int, elbow: int):
+    """Square crop around a raised hand, so a small far-away hand fills the hand model's input."""
     h, w = frame.shape[:2]
-    for lm in landmarks:
+    wr, el = body.pts[wrist] * h, body.pts[elbow] * h   # height units -> pixels
+    centre = wr + 0.4 * (wr - el)
+    half = max(48.0, 0.6 * float(np.linalg.norm(wr - el)))
+    x0, y0 = int(max(centre[0] - half, 0)), int(max(centre[1] - half, 0))
+    x1, y1 = int(min(centre[0] + half, w)), int(min(centre[1] + half, h))
+    if x1 - x0 < 16 or y1 - y0 < 16:
+        return None, None
+    return frame[y0:y1, x0:x1], (x0, y0, x1, y1)
+
+
+def draw(frame, hand_lms, label: str, pose, body, box, presence: str, scale) -> None:
+    h, w = frame.shape[:2]
+    for lm in hand_lms:
         cv2.circle(frame, (int(lm.x * w), int(lm.y * h)), 4, (255, 255, 255), -1)
-    color = MODE_COLORS.get(mode, (200, 200, 200))
-    cv2.putText(frame, mode, (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 1.0, color, 2)
+    if body is not None:
+        for i in (11, 12, 13, 14, 15, 16):
+            x, y = body.pts[i] * h
+            cv2.circle(frame, (int(x), int(y)), 6, (255, 0, 200), -1)
+    if box is not None:
+        cv2.rectangle(frame, box[:2], box[2:], (255, 0, 200), 2)
+    cv2.putText(frame, label, (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 1.0, MODE_COLORS.get(label, (200, 200, 200)), 2)
+    info = f"presence {presence}  body {scale:.2f}" if scale is not None else f"presence {presence}  body -"
+    cv2.putText(frame, info, (10, 90), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1)
     if pose is not None:
         fingers = "".join("1" if v else "0" for v in pose.up.values())
         text = f"pinchI {pose.pinch_index:.2f}  pinchM {pose.pinch_middle:.2f}  up {fingers}"
@@ -64,60 +93,111 @@ def draw(frame, landmarks, mode: str, pose) -> None:
 
 
 def main() -> None:
-    cfg = Config()
-    p = argparse.ArgumentParser(description=__doc__)
+    cfg, pcfg, mcfg = Config(), PresenceConfig(), ModeConfig()
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--camera", default=DEFAULT_CAMERA, help="V4L2 device path or index")
     p.add_argument("--width", type=int, default=1280)
     p.add_argument("--height", type=int, default=720)
     p.add_argument("--fps", type=int, default=60)
-    p.add_argument("--model", default=str(DEFAULT_MODEL))
+    p.add_argument("--mode", choices=("auto", "desk", "couch"), default="auto")
+    p.add_argument("--no-presence", action="store_true", help="do not pause media / lock when you leave")
     p.add_argument("--preview", action="store_true", help="show camera window with debug overlay")
-    p.add_argument("--dry-run", action="store_true", help="detect gestures but do not create a virtual mouse")
-    for name in ("sensitivity", "accel", "scroll_speed", "pinch_on", "pinch_off", "min_cutoff", "beta"):
-        p.add_argument("--" + name.replace("_", "-"), type=float, default=getattr(cfg, name))
+    p.add_argument("--dry-run", action="store_true", help="detect gestures but send no mouse events or actions")
+    tunables = [(cfg, "sensitivity"), (cfg, "accel"), (cfg, "scroll_speed"), (cfg, "pinch_on"),
+                (cfg, "pinch_off"), (cfg, "min_cutoff"), (cfg, "beta"), (pcfg, "pause_after"),
+                (pcfg, "lock_after"), (mcfg, "couch_below"), (mcfg, "desk_above")]
+    for obj, name in tunables:
+        p.add_argument("--" + name.replace("_", "-"), type=float, default=getattr(obj, name))
     args = p.parse_args()
-    for name in ("sensitivity", "accel", "scroll_speed", "pinch_on", "pinch_off", "min_cutoff", "beta"):
-        setattr(cfg, name, getattr(args, name))
+    for obj, name in tunables:
+        setattr(obj, name, getattr(args, name))
 
     mouse = NullMouse() if args.dry_run else VirtualMouse()
-
-    ensure_model(Path(args.model))
-    landmarker = vision.HandLandmarker.create_from_options(vision.HandLandmarkerOptions(
-        base_options=BaseOptions(model_asset_path=args.model),
-        running_mode=vision.RunningMode.VIDEO,
-        num_hands=1,
-    ))
+    desktop = Desktop(dry_run=args.dry_run)
+    hand_model = BaseOptions(model_asset_path=model_path("hand_landmarker.task"))
+    desk_hands = vision.HandLandmarker.create_from_options(vision.HandLandmarkerOptions(
+        base_options=hand_model, running_mode=vision.RunningMode.VIDEO, num_hands=1))
+    couch_hands = vision.HandLandmarker.create_from_options(vision.HandLandmarkerOptions(
+        base_options=hand_model, running_mode=vision.RunningMode.IMAGE, num_hands=1))
+    poses = vision.PoseLandmarker.create_from_options(vision.PoseLandmarkerOptions(
+        base_options=BaseOptions(model_asset_path=model_path("pose_landmarker_lite.task")),
+        running_mode=vision.RunningMode.VIDEO))
     cap = open_camera(args.camera, args.width, args.height, args.fps)
-    ctl = Controller(mouse, cfg, on_toggle=notify)
-    print("gesture-mouse running. Hold a fist 2 s to toggle. Ctrl+C to quit.", flush=True)
+
+    ctl = Controller(mouse, cfg, on_toggle=lambda on: desktop.notify(f"Gesture mouse {'ON' if on else 'OFF'}"))
+    couch = CouchGestures(CouchConfig())
+    modes = ModeSwitch("couch" if args.mode == "couch" else "desk", mcfg)
+    presence = None if args.no_presence else Presence(desktop, pcfg)
+    print(f"gesture-mouse running in {modes.mode} mode. Ctrl+C to quit.", flush=True)
 
     t0 = time.monotonic()
     last_ts = -1
+    last_hand = -1e9
+    frame_no = 0
+    scale = None
     try:
         while True:
             ok, frame = cap.read()
             if not ok:
                 raise SystemExit("Camera stopped delivering frames")
             frame = cv2.flip(frame, 1)  # mirror: hand right = cursor right
+            h, w = frame.shape[:2]
             t = time.monotonic()
             ts = max(int((t - t0) * 1000), last_ts + 1)
             last_ts = ts
-            rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            result = landmarker.detect_for_video(mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb), ts)
+            frame_no += 1
+            image = mp.Image(image_format=mp.ImageFormat.SRGB, data=cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
 
-            pose = None
-            if result.hand_landmarks:
-                lms = result.hand_landmarks[0]
-                h, w = frame.shape[:2]
-                pose = analyse(lms, w / h, cfg)
-                mode = ctl.update(pose, t)
+            body = None
+            run_pose = modes.mode == "couch" or frame_no % DESK_POSE_EVERY == 0
+            if run_pose:
+                res = poses.detect_for_video(image, ts)
+                if res.pose_landmarks:
+                    body = Body.from_landmarks(res.pose_landmarks[0], w / h)
+                scale = body.scale if body is not None else None
+
+            hand_lms, pose, box = [], None, None
+            if modes.mode == "desk":
+                result = desk_hands.detect_for_video(image, ts)
+                if result.hand_landmarks:
+                    hand_lms = result.hand_landmarks[0]
+                    pose = analyse(hand_lms, w / h, cfg)
+                    label = ctl.update(pose, t)
+                    last_hand = t
+                else:
+                    ctl.lost()
+                    label = "off" if not ctl.enabled else "none"
             else:
-                lms = []
-                ctl.lost()
-                mode = "off" if not ctl.enabled else "none"
+                label = "couch"
+                raised = body.raised_wrist() if body is not None else None
+                if raised is not None and scale:
+                    crop, box = hand_crop(frame, body, *raised)
+                    hand_open = False
+                    if crop is not None:
+                        rgb = np.ascontiguousarray(cv2.cvtColor(crop, cv2.COLOR_BGR2RGB))
+                        r = couch_hands.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb))
+                        if r.hand_landmarks:
+                            pose = analyse(r.hand_landmarks[0], crop.shape[1] / crop.shape[0], cfg)
+                            hand_open = all(pose.up.values())
+                    action = couch.update(body.pts[raised[0]], scale, hand_open, t)
+                else:
+                    action = couch.update(None, 0.0, False, t)
+                if action == "play_pause":
+                    desktop.play_pause()
+                elif action in ("seek+", "seek-"):
+                    desktop.seek(couch.cfg.seek_seconds * (1 if action == "seek+" else -1))
+
+            if run_pose:
+                if presence is not None:
+                    presence.update(body is not None or t - last_hand < 1.0, t)
+                if args.mode == "auto" and modes.update(scale, t):
+                    ctl.lost()
+                    couch.reset()
+                    desktop.notify(f"Mode: {modes.mode}")
 
             if args.preview:
-                draw(frame, lms, mode, pose)
+                draw(frame, hand_lms, label, pose, body, box,
+                     presence.state if presence else "off", scale)
                 cv2.imshow("gesture-mouse", frame)
                 if cv2.waitKey(1) & 0xFF in (27, ord("q")):
                     break
@@ -126,5 +206,6 @@ def main() -> None:
     finally:
         mouse.close()
         cap.release()
-        landmarker.close()
+        for model in (desk_hands, couch_hands, poses):
+            model.close()
         cv2.destroyAllWindows()

@@ -7,7 +7,6 @@ Presence runs in both: media pauses when you leave and resumes when you return.
 """
 
 import argparse
-import os
 import time
 import urllib.request
 from pathlib import Path
@@ -16,13 +15,13 @@ import cv2
 import mediapipe as mp
 from mediapipe.tasks.python import BaseOptions, vision
 
+from .camera import open_camera, print_cameras
 from .couch import Body, CouchConfig, CouchGestures, ModeConfig, ModeSwitch
 from .gestures import Config, Controller, analyse
 from .media import Desktop
 from .presence import Presence, PresenceConfig
 from .vmouse import NullMouse, VirtualMouse
 
-DEFAULT_CAMERA = "/dev/v4l/by-id/usb-Insta360_Insta360_Link_2C_Pro-video-index0"
 MODELS_DIR = Path(__file__).resolve().parents[2] / "models"
 MODEL_URLS = {
     "hand_landmarker.task": "https://storage.googleapis.com/mediapipe-models/hand_landmarker/"
@@ -33,21 +32,6 @@ MODEL_URLS = {
 DESK_POSE_EVERY = 5   # at the desk the body model only feeds presence and distance, so run it less often
 MODE_COLORS = {"move": (0, 200, 0), "scroll": (255, 160, 0), "clutch": (0, 200, 255), "off": (0, 0, 255),
                "couch": (255, 0, 200), "couch: hand up": (0, 255, 255)}
-
-
-def open_camera(device: str, width: int, height: int, fps: int) -> cv2.VideoCapture:
-    # OpenCV's V4L2 backend only opens by index, so resolve /dev/v4l/by-id links to /dev/videoN
-    real = os.path.realpath(device)
-    index = int(device) if device.isdigit() else int(real.removeprefix("/dev/video"))
-    cap = cv2.VideoCapture(index, cv2.CAP_V4L2)
-    if not cap.isOpened():
-        raise SystemExit(f"Cannot open camera {device} (is OBS or another app using it?)")
-    cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
-    cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
-    cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
-    cap.set(cv2.CAP_PROP_FPS, fps)
-    cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
-    return cap
 
 
 def model_path(name: str) -> str:
@@ -82,7 +66,9 @@ def draw(frame, hand_lms, label: str, pose, body, presence: str, raw_body, perso
 def main() -> None:
     cfg, pcfg, mcfg = Config(), PresenceConfig(), ModeConfig()
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--camera", default=DEFAULT_CAMERA, help="V4L2 device path or index")
+    p.add_argument("--camera", default="auto",
+                   help="'auto' (first real webcam), an index, /dev/videoN or a /dev/v4l/by-id path")
+    p.add_argument("--list-cameras", action="store_true", help="list cameras and exit")
     p.add_argument("--width", type=int, default=1280)
     p.add_argument("--height", type=int, default=720)
     p.add_argument("--fps", type=int, default=60)
@@ -97,6 +83,9 @@ def main() -> None:
     for obj, name in tunables:
         p.add_argument("--" + name.replace("_", "-"), type=float, default=getattr(obj, name))
     args = p.parse_args()
+    if args.list_cameras:
+        print_cameras()
+        return
     for obj, name in tunables:
         setattr(obj, name, getattr(args, name))
 

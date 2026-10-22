@@ -65,7 +65,8 @@ The `--preview` window shows the pinch ratios and which fingers are up
 - `--scroll-speed`.
 - `--couch-below` / `--desk-above`: the `body` value in the preview is your
   size in the frame. Under `--couch-below` switches to couch, over
-  `--desk-above` back to desk.
+  `--desk-above` back to desk. Detections smaller than `--min-body` are
+  ignored (pillows and other false "people"), so keep it under your couch value.
 - `--pause-after`, `--lock-after` (seconds; `--lock-after 0` never locks).
 
 ## Tests

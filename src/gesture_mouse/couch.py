@@ -54,8 +54,9 @@ class Body:
 
 @dataclass
 class ModeConfig:
-    couch_below: float = 0.35   # body scale under this = far from the camera
-    desk_above: float = 0.45    # body scale over this = at the desk
+    couch_below: float = 0.48   # body scale under this = far from the camera (couch measured ~0.35)
+    desk_above: float = 0.55    # body scale over this = at the desk (desk measured 0.60-0.70)
+    min_body: float = 0.28      # smaller "bodies" are false detections (pillows), not a person
     dwell: float = 1.5          # seconds the new distance must hold before switching
 
 

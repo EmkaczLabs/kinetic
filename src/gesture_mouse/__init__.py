@@ -105,7 +105,7 @@ def main() -> None:
     p.add_argument("--dry-run", action="store_true", help="detect gestures but send no mouse events or actions")
     tunables = [(cfg, "sensitivity"), (cfg, "accel"), (cfg, "scroll_speed"), (cfg, "pinch_on"),
                 (cfg, "pinch_off"), (cfg, "min_cutoff"), (cfg, "beta"), (pcfg, "pause_after"),
-                (pcfg, "lock_after"), (mcfg, "couch_below"), (mcfg, "desk_above")]
+                (pcfg, "lock_after"), (mcfg, "couch_below"), (mcfg, "desk_above"), (mcfg, "min_body")]
     for obj, name in tunables:
         p.add_argument("--" + name.replace("_", "-"), type=float, default=getattr(obj, name))
     args = p.parse_args()
@@ -121,7 +121,7 @@ def main() -> None:
         base_options=hand_model, running_mode=vision.RunningMode.IMAGE, num_hands=1))
     poses = vision.PoseLandmarker.create_from_options(vision.PoseLandmarkerOptions(
         base_options=BaseOptions(model_asset_path=model_path("pose_landmarker_lite.task")),
-        running_mode=vision.RunningMode.VIDEO))
+        running_mode=vision.RunningMode.VIDEO, min_pose_detection_confidence=0.7))
     cap = open_camera(args.camera, args.width, args.height, args.fps)
 
     ctl = Controller(mouse, cfg, on_toggle=lambda on: desktop.notify(f"Gesture mouse {'ON' if on else 'OFF'}"))
@@ -154,6 +154,8 @@ def main() -> None:
                 res = poses.detect_for_video(image, ts)
                 if res.pose_landmarks:
                     body = Body.from_landmarks(res.pose_landmarks[0], w / h)
+                    if body.scale is None or body.scale < mcfg.min_body:
+                        body = None
                 scale = body.scale if body is not None else None
 
             hand_lms, pose, box = [], None, None

@@ -28,12 +28,14 @@ were playing resumes (after you unlock, if it locked).
 
 | Gesture | Action |
 |---|---|
-| Raise an open hand (palm to camera), hold still ~0.7 s | Play / pause |
-| Swipe the raised hand right | Seek +10 s |
-| Swipe the raised hand left | Seek -10 s |
+| Raise one hand high above your head, hold still ~0.7 s | Play / pause |
+| Swipe a raised hand right | Seek +10 s |
+| Swipe a raised hand left | Seek -10 s |
 
-Lower or close the hand before the next play/pause. Media control uses
-`playerctl`, so it works with any MPRIS player (browsers, mpv, VLC, Spotify).
+From across the room a hand is too small to tell open from closed, so couch
+gestures use only the body model. Lower the hand before the next play/pause.
+Media control uses `playerctl`, so it works with any MPRIS player (browsers,
+mpv, VLC, Spotify).
 
 ## Run
 

@@ -76,17 +76,17 @@ def test_mode_switch_needs_dwell_and_hysteresis():
     assert m.mode == "desk"
 
 
-def run_couch(g, wrists, hand_open=True, scale=0.25, t0=0.0, dt=1 / 30):
+def run_couch(g, wrists, hand_high=True, scale=0.25, t0=0.0, dt=1 / 30):
     out, t = [], t0
     for wr in wrists:
-        a = g.update(None if wr is None else np.array(wr), scale, hand_open, t)
+        a = g.update(None if wr is None else np.array(wr), scale, hand_high, t)
         if a:
             out.append(a)
         t += dt
     return out, t
 
 
-def test_open_hand_hold_toggles_once():
+def test_high_hand_hold_toggles_once():
     g = CouchGestures()
     out, _ = run_couch(g, [(0.5, 0.3)] * 90)   # 3 s still
     assert out == ["play_pause"]
@@ -94,7 +94,7 @@ def test_open_hand_hold_toggles_once():
 
 def test_swipe_right_seeks_forward():
     g = CouchGestures()
-    out, _ = run_couch(g, [(0.4 + i * 0.03, 0.3) for i in range(12)], hand_open=False)
+    out, _ = run_couch(g, [(0.4 + i * 0.03, 0.3) for i in range(12)], hand_high=False)
     assert out == ["seek+"]
 
 
@@ -122,3 +122,14 @@ def test_far_person_needs_face_but_desk_does_not():
     assert not make_body(0.25, 0.3).is_person(cfg)     # pillow-sized, no face
     assert make_body(0.65, 0.3).is_person(cfg)         # at the desk, head turned
     assert not make_body(0.10, 0.95).is_person(cfg)    # tiny
+
+
+def test_hand_high_needs_wrist_above_head():
+    b = make_body(0.25, 0.95)
+    b.pts[0] = (0.5, 0.35)          # nose
+    b.pts[15] = (0.4, 0.30)         # wrist near the face: not high
+    b.pts[16] = (0.6, 0.10)         # wrist well above the head
+    assert not b.hand_high(15)
+    assert b.hand_high(16)
+    b.pts[15] = (0.4, 0.05)         # both hands up: a stretch
+    assert not b.hand_high(16)

@@ -1,8 +1,9 @@
 """Body pose helpers, desk/couch mode switching and couch gestures.
 
-Couch gestures (cursor is off):
-  raise an open hand and hold it still   play / pause
-  raised hand swiped left or right       seek -10 s / +10 s
+Couch gestures (cursor is off). They use the body model only, because a hand
+seen from across the room is too small to tell open from closed:
+  one hand raised high above the head, held still   play / pause
+  raised hand swiped left or right                  seek -10 s / +10 s
 """
 
 from collections import deque
@@ -51,6 +52,17 @@ class Body:
         if scale is None or scale < cfg.min_body:
             return False
         return scale >= cfg.desk_above or self.face >= cfg.min_face
+
+    def _above_head(self, wrist: int) -> bool:
+        if self.vis[wrist] < VISIBLE or self.vis[NOSE] < VISIBLE:
+            return False
+        return self.pts[wrist][1] < self.pts[NOSE][1] - 0.5 * (self.scale or 0.0)
+
+    def hand_high(self, wrist: int) -> bool:
+        """This wrist clearly above the head, as when asking a question.
+        Both hands up is a stretch, not a gesture."""
+        other = WR_R if wrist == WR_L else WR_L
+        return self._above_head(wrist) and not self._above_head(other)
 
     def raised_wrist(self) -> tuple[int, int] | None:
         """(wrist, elbow) of a hand held up at shoulder height or above, the higher one wins."""
@@ -103,7 +115,7 @@ class ModeSwitch:
 
 @dataclass
 class CouchConfig:
-    hold_time: float = 0.7      # open hand held still this long = play/pause
+    hold_time: float = 0.7      # hand held high and still this long = play/pause
     hold_still: float = 0.15    # max wrist drift during the hold, in body scales
     swipe_dist: float = 0.9     # wrist travel for a swipe, in body scales
     swipe_time: float = 0.45    # ... within this many seconds
@@ -116,7 +128,7 @@ class CouchGestures:
         self.cfg = cfg
         self.track: deque[tuple[float, np.ndarray]] = deque()
         self.open_since: float | None = None
-        self.armed = True          # hand must close or drop before the next play/pause
+        self.armed = True          # hand must drop before the next play/pause
         self.quiet_until = 0.0
 
     def reset(self) -> None:
@@ -124,7 +136,7 @@ class CouchGestures:
         self.open_since = None
         self.armed = True
 
-    def update(self, wrist: np.ndarray | None, scale: float, hand_open: bool, t: float) -> str | None:
+    def update(self, wrist: np.ndarray | None, scale: float, hand_high: bool, t: float) -> str | None:
         """wrist: raised wrist position or None. Returns 'play_pause', 'seek+', 'seek-' or None."""
         cfg = self.cfg
         if wrist is None:
@@ -145,7 +157,7 @@ class CouchGestures:
             self.open_since = None
             return "seek+" if dx > 0 else "seek-"
 
-        if not hand_open:
+        if not hand_high:
             self.open_since = None
             self.armed = True
             return None

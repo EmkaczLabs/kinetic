@@ -2,7 +2,7 @@
 
 Modes switch by distance from the camera:
   desk   hand gestures drive the mouse
-  couch  raised open hand = play/pause, swipe = seek
+  couch  hand raised above the head = play/pause, swipe = seek
 Presence runs in both: media pauses when you leave and resumes when you return.
 """
 
@@ -14,7 +14,6 @@ from pathlib import Path
 
 import cv2
 import mediapipe as mp
-import numpy as np
 from mediapipe.tasks.python import BaseOptions, vision
 
 from .couch import Body, CouchConfig, CouchGestures, ModeConfig, ModeSwitch
@@ -33,7 +32,7 @@ MODEL_URLS = {
 }
 DESK_POSE_EVERY = 5   # at the desk the body model only feeds presence and distance, so run it less often
 MODE_COLORS = {"move": (0, 200, 0), "scroll": (255, 160, 0), "clutch": (0, 200, 255), "off": (0, 0, 255),
-               "couch": (255, 0, 200)}
+               "couch": (255, 0, 200), "couch: hand up": (0, 255, 255)}
 
 
 def open_camera(device: str, width: int, height: int, fps: int) -> cv2.VideoCapture:
@@ -60,20 +59,7 @@ def model_path(name: str) -> str:
     return str(path)
 
 
-def hand_crop(frame, body: Body, wrist: int, elbow: int):
-    """Square crop around a raised hand, so a small far-away hand fills the hand model's input."""
-    h, w = frame.shape[:2]
-    wr, el = body.pts[wrist] * h, body.pts[elbow] * h   # height units -> pixels
-    centre = wr + 0.4 * (wr - el)
-    half = max(48.0, 0.6 * float(np.linalg.norm(wr - el)))
-    x0, y0 = int(max(centre[0] - half, 0)), int(max(centre[1] - half, 0))
-    x1, y1 = int(min(centre[0] + half, w)), int(min(centre[1] + half, h))
-    if x1 - x0 < 16 or y1 - y0 < 16:
-        return None, None
-    return frame[y0:y1, x0:x1], (x0, y0, x1, y1)
-
-
-def draw(frame, hand_lms, label: str, pose, body, box, presence: str, raw_body, person: bool) -> None:
+def draw(frame, hand_lms, label: str, pose, body, presence: str, raw_body, person: bool) -> None:
     h, w = frame.shape[:2]
     for lm in hand_lms:
         cv2.circle(frame, (int(lm.x * w), int(lm.y * h)), 4, (255, 255, 255), -1)
@@ -81,8 +67,6 @@ def draw(frame, hand_lms, label: str, pose, body, box, presence: str, raw_body, 
         for i in (11, 12, 13, 14, 15, 16):
             x, y = body.pts[i] * h
             cv2.circle(frame, (int(x), int(y)), 6, (255, 0, 200), -1)
-    if box is not None:
-        cv2.rectangle(frame, box[:2], box[2:], (255, 0, 200), 2)
     cv2.putText(frame, label, (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 1.0, MODE_COLORS.get(label, (200, 200, 200)), 2)
     info = f"presence {presence}"
     if raw_body is not None and raw_body.scale is not None:
@@ -118,11 +102,8 @@ def main() -> None:
 
     mouse = NullMouse() if args.dry_run else VirtualMouse()
     desktop = Desktop(dry_run=args.dry_run)
-    hand_model = BaseOptions(model_asset_path=model_path("hand_landmarker.task"))
     desk_hands = vision.HandLandmarker.create_from_options(vision.HandLandmarkerOptions(
-        base_options=hand_model, running_mode=vision.RunningMode.VIDEO, num_hands=1))
-    couch_hands = vision.HandLandmarker.create_from_options(vision.HandLandmarkerOptions(
-        base_options=hand_model, running_mode=vision.RunningMode.IMAGE, num_hands=1))
+        base_options=BaseOptions(model_asset_path=model_path("hand_landmarker.task")), running_mode=vision.RunningMode.VIDEO, num_hands=1))
     poses = vision.PoseLandmarker.create_from_options(vision.PoseLandmarkerOptions(
         base_options=BaseOptions(model_asset_path=model_path("pose_landmarker_lite.task")),
         running_mode=vision.RunningMode.VIDEO, min_pose_detection_confidence=0.7))
@@ -164,7 +145,7 @@ def main() -> None:
                         body = None
                 scale = body.scale if body is not None else None
 
-            hand_lms, pose, box = [], None, None
+            hand_lms, pose = [], None
             if modes.mode == "desk":
                 result = desk_hands.detect_for_video(image, ts)
                 if result.hand_landmarks:
@@ -179,15 +160,10 @@ def main() -> None:
                 label = "couch"
                 raised = body.raised_wrist() if body is not None else None
                 if raised is not None and scale:
-                    crop, box = hand_crop(frame, body, *raised)
-                    hand_open = False
-                    if crop is not None:
-                        rgb = np.ascontiguousarray(cv2.cvtColor(crop, cv2.COLOR_BGR2RGB))
-                        r = couch_hands.detect(mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb))
-                        if r.hand_landmarks:
-                            pose = analyse(r.hand_landmarks[0], crop.shape[1] / crop.shape[0], cfg)
-                            hand_open = all(pose.up.values())
-                    action = couch.update(body.pts[raised[0]], scale, hand_open, t)
+                    high = body.hand_high(raised[0])
+                    if high:
+                        label = "couch: hand up"
+                    action = couch.update(body.pts[raised[0]], scale, high, t)
                 else:
                     action = couch.update(None, 0.0, False, t)
                 if action == "play_pause":
@@ -204,7 +180,7 @@ def main() -> None:
                     desktop.notify(f"Mode: {modes.mode}")
 
             if args.preview:
-                draw(frame, hand_lms, label, pose, body, box,
+                draw(frame, hand_lms, label, pose, body,
                      presence.state if presence else "off", raw_body, scale is not None)
                 cv2.imshow("gesture-mouse", frame)
                 if cv2.waitKey(1) & 0xFF in (27, ord("q")):
@@ -214,6 +190,6 @@ def main() -> None:
     finally:
         mouse.close()
         cap.release()
-        for model in (desk_hands, couch_hands, poses):
+        for model in (desk_hands, poses):
             model.close()
         cv2.destroyAllWindows()

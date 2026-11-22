@@ -1,4 +1,4 @@
-# wayhand
+# WayHand
 
 **Control your Linux desktop with your hands and a plain webcam, on Wayland.**
 

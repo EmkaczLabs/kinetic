@@ -33,6 +33,48 @@ def test_action_registry_only_executes_explicitly_registered_actions():
         actions.execute("arbitrary.command")
 
 
+def test_action_registry_dry_run_records_without_executing(capsys):
+    calls = []
+    actions = ActionRegistry(dry_run=True)
+    actions.register("unsafe.action", lambda: calls.append("called"))
+    assert actions.execute("unsafe.action") is None
+    assert calls == []
+    assert actions.calls == [("unsafe.action", (), {})]
+    assert "[dry-run action] unsafe.action" in capsys.readouterr().out
+
+
+def test_custom_command_requires_authorization_and_never_uses_a_shell(monkeypatch, tmp_path):
+    from kinetic.actions import AuthorizedCommand
+
+    executable = tmp_path / "approved-tool"
+    executable.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    executable.chmod(0o700)
+    actions = ActionRegistry()
+    with pytest.raises(PermissionError, match="explicitly authorized"):
+        actions.register_custom_command(AuthorizedCommand("custom.test", executable))
+    calls = []
+    monkeypatch.setattr("kinetic.actions.subprocess.Popen", lambda argv, **kwargs: calls.append((argv, kwargs)))
+    actions.register_custom_command(AuthorizedCommand("custom.test", executable, ("fixed;arg",), True))
+    actions.execute("custom.test", "extra arg")
+    assert calls[0][0] == [str(executable), "fixed;arg", "extra arg"]
+    assert "shell" not in calls[0][1]
+
+
+def test_dbus_actions_require_explicit_authorization_and_use_argv(monkeypatch):
+    actions = ActionRegistry()
+    with pytest.raises(PermissionError, match="explicitly authorized"):
+        actions.register_dbus_action("kde.launch", "org.kde.Service", "/Action", "org.kde.Action", "Run")
+    calls = []
+    monkeypatch.setattr("kinetic.actions.subprocess.Popen", lambda argv, **kwargs: calls.append(argv))
+    actions.register_dbus_action(
+        "kde.launch", "org.kde.Service", "/Action", "org.kde.Action", "Run",
+        ("parameter",), authorized=True, executable="/usr/bin/gdbus",
+    )
+    actions.execute("kde.launch")
+    assert calls == [["/usr/bin/gdbus", "call", "--session", "--dest", "org.kde.Service",
+                      "--object-path", "/Action", "--method", "org.kde.Action.Run", "parameter"]]
+
+
 def test_shutdown_runs_in_reverse_order_and_continues_after_failure():
     shutdown = ShutdownRegistry()
     calls = []

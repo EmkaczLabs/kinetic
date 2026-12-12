@@ -8,6 +8,7 @@ Presence runs in both: media pauses when you leave and resumes when you return.
 
 import argparse
 import signal
+import threading
 import time
 import urllib.request
 from pathlib import Path
@@ -19,9 +20,11 @@ from .actions import ActionRegistry
 from .auxiliary import AuxiliaryTracker, FaceSignals
 from .camera import LatestFrameCamera, print_camera_modes, print_cameras
 from .couch import Body, CouchConfig, CouchGestures, ModeConfig, ModeSwitch
+from .emergency import EmergencyStopServer, request_emergency_stop
 from .events import EventBus
 from .gesture_engine import GestureEvent, GestureRecognizer
 from .gestures import PRESETS, Config, Controller, analyse, apply_preset
+from .keyboard import VirtualKeyboard
 from .lifecycle import ShutdownRegistry
 from .media import Desktop
 from .metrics import (
@@ -156,6 +159,7 @@ def main() -> None:
     p.set_defaults(face_tracking=None)
     p.add_argument("--profile", default=None, help="select a saved profile (Desktop, Gaming, Media, Discord, Custom)")
     p.add_argument("--list-profiles", action="store_true", help="list saved profiles and their module settings")
+    p.add_argument("--stop", action="store_true", help="request emergency stop of the active Kinetic session")
     p.add_argument("--enable-desktop-control", action="store_true", default=None,
                    help="enable uinput control when the selected profile disables it")
     p.add_argument("--body-fps", type=float, default=6.0,
@@ -172,6 +176,12 @@ def main() -> None:
     for obj, name in tunables:
         p.add_argument("--" + name.replace("_", "-"), type=float, default=None)
     args = p.parse_args()
+    if args.stop:
+        if request_emergency_stop():
+            print("Emergency stop requested.", flush=True)
+        else:
+            print("No active Kinetic session accepted the emergency stop.", flush=True)
+        return
     if args.list_cameras:
         print_cameras()
         return
@@ -232,6 +242,7 @@ def main() -> None:
         p.error("--prediction-max-displacement must be non-negative")
 
     shutdown = ShutdownRegistry()
+    emergency_stop = threading.Event()
     try:
         mouse = NullMouse() if args.dry_run or not control_enabled else VirtualMouse()
         shutdown.register("mouse", mouse.close)
@@ -240,9 +251,10 @@ def main() -> None:
             print(f"Cleanup error: {error}", flush=True)
         raise
     desktop = Desktop(dry_run=args.dry_run)
-    actions = ActionRegistry()
+    actions = ActionRegistry(dry_run=args.dry_run)
     actions.register("media.play_pause", desktop.play_pause)
     actions.register("media.seek", desktop.seek)
+    actions.register("notification.notify", desktop.notify)
     event_bus = EventBus()
     if args.metrics:
         event_bus.subscribe(
@@ -282,9 +294,53 @@ def main() -> None:
         raise
 
     timed_mouse = TimedMouse(mouse)
-    ctl = Controller(timed_mouse, cfg, on_toggle=lambda on: desktop.notify(f"Hand mouse {'ON' if on else 'OFF'}"))
-    shutdown.register("cursor controller", ctl.lost)
+    ctl = Controller(
+        timed_mouse,
+        cfg,
+        on_toggle=lambda on: actions.execute("notification.notify", f"Hand mouse {'ON' if on else 'OFF'}"),
+    )
     gesture_recognizer = GestureRecognizer(config=cfg)
+
+    keyboard_holder: dict[str, VirtualKeyboard] = {}
+
+    def send_shortcut(shortcut: str) -> None:
+        if not control_enabled:
+            raise PermissionError("desktop input is disabled for the selected profile")
+        if "keyboard" not in keyboard_holder:
+            keyboard_holder["keyboard"] = VirtualKeyboard()
+            shutdown.register("virtual keyboard", keyboard_holder["keyboard"].close)
+        keyboard_holder["keyboard"].shortcut(shortcut)
+
+    def key_down(key: str) -> None:
+        if not control_enabled:
+            raise PermissionError("desktop input is disabled for the selected profile")
+        if "keyboard" not in keyboard_holder:
+            keyboard_holder["keyboard"] = VirtualKeyboard()
+            shutdown.register("virtual keyboard", keyboard_holder["keyboard"].close)
+        keyboard_holder["keyboard"].key_down(key)
+
+    def key_up(key: str) -> None:
+        if "keyboard" in keyboard_holder:
+            keyboard_holder["keyboard"].key_up(key)
+
+    def release_inputs() -> None:
+        try:
+            ctl.lost()
+        finally:
+            if "keyboard" in keyboard_holder:
+                keyboard_holder["keyboard"].release_all()
+
+    shutdown.register("cursor controller", release_inputs)
+    actions.register("keyboard.shortcut", send_shortcut)
+    actions.register("keyboard.key_down", key_down)
+    actions.register("keyboard.key_up", key_up)
+    try:
+        emergency_server = EmergencyStopServer(emergency_stop.set)
+        shutdown.register("emergency stop", emergency_server.close)
+    except OSError:
+        for error in shutdown.close():
+            print(f"Cleanup error: {error}", flush=True)
+        raise
     couch = CouchGestures(CouchConfig())
     modes = ModeSwitch("couch" if args.mode == "couch" else "desk", mcfg)
     presence = None if args.no_presence else Presence(desktop, pcfg)
@@ -328,7 +384,7 @@ def main() -> None:
             event_bus.publish(event)
 
     try:
-        while True:
+        while not emergency_stop.is_set():
             try:
                 captured = cap.read(sequence)
             except TimeoutError:
@@ -407,7 +463,7 @@ def main() -> None:
                         last_hand = last_hand_result_at
                         tracking_lost = False
                     else:
-                        ctl.lost()
+                        release_inputs()
                         for event in gesture_recognizer.lose_all(last_hand_result_at):
                             event_bus.publish(event)
                         known_hand_ids.clear()
@@ -418,7 +474,7 @@ def main() -> None:
                     and not tracking_lost
                     and t - last_hand_result_at > 0.25
                 ):
-                    ctl.lost()
+                    release_inputs()
                     for event in gesture_recognizer.lose_all(t):
                         event_bus.publish(event)
                     known_hand_ids.clear()
@@ -448,12 +504,12 @@ def main() -> None:
                 if presence is not None:
                     presence.update(body is not None or t - last_hand < 1.0, t)
                 if args.mode == "auto" and pose_updated and modes.update(scale, t):
-                    ctl.lost()
+                    release_inputs()
                     for event in gesture_recognizer.lose_all(t):
                         event_bus.publish(event)
                     known_hand_ids.clear()
                     couch.reset()
-                    desktop.notify(f"Mode: {modes.mode}")
+                    actions.execute("notification.notify", f"Mode: {modes.mode}")
 
             if args.preview:
                 draw(frame, hand_lms, label, pose, body,
@@ -513,6 +569,8 @@ def main() -> None:
                 processing_latencies.clear()
                 frame_queue_ages.clear()
                 input_latencies.clear()
+        if emergency_stop.is_set():
+            print("Emergency stop received; releasing virtual input.", flush=True)
     except KeyboardInterrupt:
         pass
     finally:

@@ -120,6 +120,7 @@ The first start downloads the MediaPipe models (~14 MB) to `models/`.
 | `uv run kinetic --face-tracking` | Enable local face landmarks and blendshape metrics |
 | `uv run kinetic --list-profiles` | List saved profile and module settings |
 | `uv run kinetic --profile Discord --dry-run` | Use a profile; built-in profiles keep mouse injection disabled until enabled explicitly |
+| `uv run kinetic --stop` | Emergency-stop the active session from another terminal |
 
 For benchmarking, compare `--inference-mode video` and `--inference-mode live`
 with `--hand-delegate cpu`. The GPU delegate requires a working EGL/OpenGL
@@ -133,6 +134,9 @@ The legacy `uv run wayhand ...` command remains available for compatibility.
 Profiles are stored in `~/.config/kinetic/config.json` (or
 `$XDG_CONFIG_HOME/kinetic/config.json`). Cursor tuning can be overridden on the
 command line. See [profile settings](docs/profiles.md).
+
+Desktop and keyboard input safety, authorized actions, dry-run behavior, and
+the emergency stop are described in [desktop-control.md](docs/desktop-control.md).
 
 Metrics include application queue residence since `VideoCapture.read()` returns,
 process CPU as a percentage of one core, and NVIDIA GPU utilization for the whole

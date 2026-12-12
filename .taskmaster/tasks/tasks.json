@@ -161,15 +161,16 @@
         "id": "12",
         "title": "KIN-012: Extend safe desktop control",
         "description": "Keep uinput; action registry for mouse, keyboard shortcuts, KDE, MPRIS, D-Bus, notifications, authorized custom commands; accessible emergency stop; no root requirement; GUI input injection disabled by default; safe dry run.",
-        "details": "Current working uinput mouse, MPRIS via playerctl, loginctl and notify-send exist; dry-run exists. Keyboard/KDE/D-Bus/custom action registry and emergency stop remain.",
-        "testStrategy": "Dry-run action tests; release guarantees on loss/shutdown/exceptions; GUI default disabled test; confirm no root dependency.",
-        "status": "pending",
+        "details": "Extended the registered action API with dry-run recording, safe keyboard shortcut/key state, allowlisted custom executable commands (explicit authorization + absolute executable path, argv only), and explicitly authorized generic D-Bus calls suitable for MPRIS/KDE services. VirtualKeyboard tracks held keys and sends releases on key-up, tracking loss, shutdown and exception cleanup; mouse/key release loops continue after individual write errors and closing uinput device provides final kernel cleanup. Added lazy keyboard uinput creation only when enabled action runs. Implemented per-user Linux abstract UNIX datagram emergency stop, CLI `uv run kinetic --stop`, and session shutdown releases input. Desktop notifications honor dry-run; profile input disabled prevents uinput creation, with `--enable-desktop-control` as explicit opt-in. No root requirement added. Verification: fake uinput/action tests, dry-run notification and custom/D-Bus allowlist tests; Ruff clean, Pyright 0, 66 tests pass, wheel builds. Live 15 FPS dry-run was stopped through the separate CLI command and exited cleanly after reporting release. No physical keyboard, KDE D-Bus service or actual cursor was exercised; GUI remains pending KIN-013.",
+        "testStrategy": "Test key alias allowlist, shortcut ordering/release, release failure continuation, action dry-run, explicit custom/D-Bus authorization, argv without shell, desktop notification dry-run, profile default input disabled, emergency socket stop and no-active-session behavior. Run end-to-end app in dry-run and issue --stop from a second process. Do not claim physical input or KDE service verification unless performed.",
+        "status": "done",
         "dependencies": [
           "9",
           "11"
         ],
         "priority": "medium",
-        "subtasks": []
+        "subtasks": [],
+        "updatedAt": "2026-12-12T02:15:31.128Z"
       },
       {
         "id": "13",
@@ -254,9 +255,9 @@
     ],
     "metadata": {
       "version": "1.0.0",
-      "lastModified": "2026-12-12T02:09:28.882Z",
+      "lastModified": "2026-12-12T02:15:31.128Z",
       "taskCount": 16,
-      "completedCount": 11,
+      "completedCount": 12,
       "tags": [
         "master"
       ]

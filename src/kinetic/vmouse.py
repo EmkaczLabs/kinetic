@@ -46,8 +46,14 @@ class VirtualMouse:
         (self.held.add if down else self.held.discard)(btn)
 
     def release_all(self) -> None:
-        for btn in list(self.held):
-            self.button(btn, False)
+        failures: list[OSError] = []
+        for btn in tuple(self.held):
+            try:
+                self.button(btn, False)
+            except OSError as exc:
+                failures.append(exc)
+        if failures:
+            raise OSError(f"Failed to release {len(failures)} virtual mouse button(s)") from failures[0]
 
     def close(self) -> None:
         try:

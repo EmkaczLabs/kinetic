@@ -118,6 +118,8 @@ The first start downloads the MediaPipe models (~14 MB) to `models/`.
 | `uv run kinetic --mode desk --no-presence --metrics` | Print capture, inference and processing metrics |
 | `uv run kinetic --list-camera-modes` | Show supported V4L2 formats, sizes and rates |
 | `uv run kinetic --face-tracking` | Enable local face landmarks and blendshape metrics |
+| `uv run kinetic --list-profiles` | List saved profile and module settings |
+| `uv run kinetic --profile Discord --dry-run` | Use a profile; built-in profiles keep mouse injection disabled until enabled explicitly |
 
 For benchmarking, compare `--inference-mode video` and `--inference-mode live`
 with `--hand-delegate cpu`. The GPU delegate requires a working EGL/OpenGL
@@ -128,14 +130,15 @@ recommended default. See the [backend measurements and caveats](docs/performance
 Press `q` or `Esc` in the preview window, or `Ctrl+C` in the terminal, to quit.
 The legacy `uv run wayhand ...` command remains available for compatibility.
 
-User settings and profiles will use `~/.config/kinetic/` (or
-`$XDG_CONFIG_HOME/kinetic/`) as they are added. Current tuning is command-line
-only.
+Profiles are stored in `~/.config/kinetic/config.json` (or
+`$XDG_CONFIG_HOME/kinetic/config.json`). Cursor tuning can be overridden on the
+command line. See [profile settings](docs/profiles.md).
 
 Metrics include application queue residence since `VideoCapture.read()` returns,
 process CPU as a percentage of one core, and NVIDIA GPU utilization for the whole
-device. Normal input mode reports `read_to_uinput_ms`; dry-run reports
-`read_to_mouse_call_ms` because it does not submit events to uinput. Neither
+device. Enabled input mode reports `read_to_uinput_ms`; dry-run or a profile
+with desktop input disabled reports `read_to_mouse_call_ms` because it does
+not submit events to uinput. Neither
 includes camera sensor/driver buffering or measures physical hand-to-screen
 latency. See the [measured baseline](docs/performance-baseline.md) for hardware
 results and limits.
@@ -230,6 +233,11 @@ webcam ─► MediaPipe Hand Landmarker ─► gesture state machine ─► /dev
 | `src/kinetic/gesture_engine.py` | Per-hand gesture events and conflict resolution |
 | `docs/gesture-engine.md` | Gesture lifecycle and current action limits |
 | `src/kinetic/metrics.py` | Latency, process CPU and GPU device metrics |
+| `src/kinetic/profiles.py` | XDG-persisted profile and module settings |
+| `src/kinetic/events.py` | In-process event bus |
+| `src/kinetic/actions.py` | Explicit allowlist of registered actions |
+| `src/kinetic/lifecycle.py` | Best-effort ordered shutdown |
+| `src/kinetic/app.py` | CLI orchestration and application lifecycle |
 | `src/kinetic/media.py` | `playerctl`, `loginctl`, notifications |
 
 ## Tests

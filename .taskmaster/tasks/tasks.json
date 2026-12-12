@@ -146,15 +146,16 @@
         "id": "11",
         "title": "KIN-011: Modularize application lifecycle and services",
         "description": "Separate camera, frame distribution, trackers, landmark processing, gestures, cursor, event bus, action registry, profiles, metrics, preview and lifecycle; independently enable input, reactions and virtual camera; XDG configuration; preserve CLI.",
-        "details": "Current implementation remains largely in __init__.py; no event bus, action registry, profile manager, app lifecycle abstraction, or persistent config.",
-        "testStrategy": "Module-level tests, profile isolation, single-camera-session test and CLI compatibility smoke test.",
-        "status": "pending",
+        "details": "Modularized package entrypoint: kinetic.__init__ exports main while orchestration lives in app.py. Capture, hand tracking, auxiliary face/body tracking, gestures, cursor, metrics, event bus, explicit action registry, profile manager and shutdown registry are separate modules. Profiles persist atomically at ~/.config/kinetic/config.json or $XDG_CONFIG_HOME/kinetic/config.json; built-ins Desktop/Gaming/Media/Discord/Custom keep desktop input off until explicitly enabled. Profile toggles control hands/body/face/reactions/virtual-camera contract; current runtime honors implemented hand/body/face settings. Discord with body disabled selects desk mode and never constructs a uinput mouse unless --enable-desktop-control is passed. Legacy wayhand entrypoint remains. Dry-run notifications now avoid external notify-send. Verification: profile/XDG isolation, event bus, registry, shutdown, safety tests; Ruff clean, Pyright 0, 57 tests pass, wheel builds. `uv run kinetic --list-profiles` and CLI help succeeded; 5-second Discord C920 CPU LIVE_STREAM run stayed ~15 FPS and reported read_to_mouse_call_ms, zero dropped/unreturned hand results. See docs/profiles.md.",
+        "testStrategy": "Test XDG paths and atomic profile round-trip/isolation, Discord safe defaults, event dispatch/unsubscribe, registered action allowlist, reverse shutdown continuation after failure, legacy/new CLI and profile runtime. Verify only one physical camera session and the package console entrypoint remains functional.",
+        "status": "done",
         "dependencies": [
           "5",
           "9"
         ],
         "priority": "medium",
-        "subtasks": []
+        "subtasks": [],
+        "updatedAt": "2026-12-12T02:09:28.882Z"
       },
       {
         "id": "12",
@@ -253,9 +254,9 @@
     ],
     "metadata": {
       "version": "1.0.0",
-      "lastModified": "2026-12-12T02:03:17.522Z",
+      "lastModified": "2026-12-12T02:09:28.882Z",
       "taskCount": 16,
-      "completedCount": 10,
+      "completedCount": 11,
       "tags": [
         "master"
       ]

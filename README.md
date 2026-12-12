@@ -111,20 +111,37 @@ The first start downloads the MediaPipe models (~14 MB) to `models/`.
 | `uv run kinetic --mode desk` | Force a mode: `auto` (default), `desk` or `couch` |
 | `uv run kinetic --no-presence` | Do not pause media or lock when you leave |
 | `uv run kinetic --mode desk --no-presence --metrics` | Print capture, inference and processing metrics |
+| `uv run kinetic --list-camera-modes` | Show supported V4L2 formats, sizes and rates |
+
+For benchmarking, compare `--inference-mode video` and `--inference-mode live`
+with `--hand-delegate cpu`. The GPU delegate requires a working EGL/OpenGL
+environment and is experimental: this runtime emitted an unresolved
+TensorFlow Lite synchronization warning during inference, so CPU remains the
+recommended default. See the [backend measurements and caveats](docs/performance-baseline.md#mediapipe-backend-comparison).
 
 Press `q` or `Esc` in the preview window, or `Ctrl+C` in the terminal, to quit.
 The legacy `uv run wayhand ...` command remains available for compatibility.
 
-Kinetic follows the XDG configuration location `~/.config/kinetic/` (or
-`$XDG_CONFIG_HOME/kinetic/`).
+User settings and profiles will use `~/.config/kinetic/` (or
+`$XDG_CONFIG_HOME/kinetic/`) as they are added. Current tuning is command-line
+only.
 
-The capture-to-input number measures software time through event submission; it
-does not measure physical hand-to-screen latency. CPU and GPU utilization are
-reported as unavailable until a portable measurement source is added.
+Metrics include application queue residence since `VideoCapture.read()` returns,
+process CPU as a percentage of one core, and NVIDIA GPU utilization for the whole
+device. Normal input mode reports `read_to_uinput_ms`; dry-run reports
+`read_to_mouse_call_ms` because it does not submit events to uinput. Neither
+includes camera sensor/driver buffering or measures physical hand-to-screen
+latency. See the [measured baseline](docs/performance-baseline.md) for hardware
+results and limits.
 
 ## Choosing a camera
 
-By default kinetic uses the first real webcam and skips virtual ones
+By default Kinetic requests 1280×720 at 30 FPS and prefers MJPEG when the
+camera supports it. The negotiated size, rate and pixel format are reported.
+Choose `--pixel-format yuyv` to try uncompressed YUYV; unsupported formats are
+reported and the camera's actual mode is retained. `--fps` is a request, so use
+`--metrics` to see the observed capture rate. By default Kinetic uses the first
+real webcam and skips virtual ones
 (OBS Virtual Camera, DroidCam and other v4l2loopback devices). To see what
 you have:
 
@@ -164,6 +181,13 @@ whatever number `--list-cameras` shows for it).
 | `--sensitivity` | 1800 | Cursor speed |
 | `--accel` | 1.5 | Cursor acceleration on fast moves |
 | `--min-cutoff` / `--beta` | 1.5 / 5.0 | Smoothing: lower `--min-cutoff` = less jitter at rest, higher `--beta` = less lag on fast moves |
+| `--cursor-preset` | balanced | `precision`, `balanced`, `responsive`, `raw` diagnostics, or `custom` |
+| `--smoothing` | preset | `raw`, `one-euro`, `ema`, or `kalman`; overrides the preset |
+| `--control-region` | full frame | Normalized `LEFT TOP RIGHT BOTTOM`, e.g. `0.2 0.1 0.8 0.9` |
+| `--deadzone` | 0 | Ignore very small filtered movements, in frame-height units |
+| `--max-hand-speed` | 3.0 | Bound landmark outliers, in frame-height units per second |
+| `--prediction-ms` | 0 | Optional motion lead, capped by `--prediction-max-displacement` (default 0.04 frame units) |
+| `--prediction-max-displacement` | 0.04 | Maximum added displacement when prediction is enabled |
 | `--scroll-speed` | 2400 | Scroll speed |
 | `--couch-below` / `--desk-above` | 0.48 / 0.55 | Your size in the frame (`body` in the preview) that switches to couch / back to desk |
 | `--min-face` | 0.8 | Face visibility (`face`) a far-away body needs to count as a person |
@@ -172,6 +196,13 @@ whatever number `--list-cameras` shows for it).
 
 Cameras differ in field of view, so check `body` at your desk
 and on your couch and set `--couch-below` / `--desk-above` between the two.
+
+Cursor filters and movement bounds are configurable, but cursor feel still
+needs acceptance with the user's hand and display setup. The benchmark report
+includes a deterministic jitter-versus-step comparison; it does not claim to
+measure physical interaction quality. Relative uinput movement remains the
+default because it lets the Wayland compositor apply its own multi-monitor
+pointer mapping without Kinetic guessing desktop coordinates.
 
 ## How it works
 

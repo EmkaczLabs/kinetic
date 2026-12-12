@@ -1,0 +1,263 @@
+{
+  "master": {
+    "tasks": [
+      {
+        "id": "1",
+        "title": "KIN-001: Create and initialize the public Kinetic repository",
+        "description": "Create EmkaczLabs/kinetic as a public independent repository, preserve WayHand history, configure origin/upstream and main, and push the initial state before implementation. Never push to upstream or overwrite history.",
+        "details": "Acceptance: public owner EmkaczLabs/kinetic; initial main history is preserved; origin=https://github.com/EmkaczLabs/kinetic.git; upstream=https://github.com/MarlenaMakosza/wayhand; default branch main. Verification evidence: repository created after confirming it did not exist; gh repo view confirmed public/owner; remotes checked; initial main push completed. Commit e337fa0 is the first implementation commit on the migrated history.",
+        "testStrategy": "Verify gh repo ownership/visibility/default branch, both remote URLs, and that origin/main contains the preserved history. This was done before each push.",
+        "status": "done",
+        "dependencies": [],
+        "priority": "high",
+        "subtasks": [],
+        "updatedAt": "2026-12-12T01:21:54.843Z"
+      },
+      {
+        "id": "2",
+        "title": "KIN-002: Rebrand package, CLI, metadata and documentation",
+        "description": "Rebrand the project as Kinetic: Python package kinetic, primary CLI uv run kinetic, legacy uv run wayhand alias, GUI command target uv run kinetic --gui, XDG config at ~/.config/kinetic/, repository identity and exact description. Preserve MIT copyright and upstream attribution.",
+        "details": "Current verified increment: package moved to src/kinetic; kinetic and wayhand console scripts work; app labels and README use Kinetic; CONFIG_DIR resolves XDG config location; Phase 1 GUI remains not implemented and must be added after tracking foundation. Evidence: uv build succeeded; both --help commands succeeded; README states GUI/reactive output are planned. Commit e337fa0.",
+        "testStrategy": "Build wheel; smoke test new and legacy CLI; verify metadata, license and config resolution.",
+        "status": "done",
+        "dependencies": [
+          "1"
+        ],
+        "priority": "medium",
+        "subtasks": [],
+        "updatedAt": "2026-12-12T01:23:12.880Z"
+      },
+      {
+        "id": "3",
+        "title": "KIN-003: Configure CI quality checks",
+        "description": "Add GitHub Actions for automated linting, type checking and tests.",
+        "details": "Workflow .github/workflows/ci.yml runs uv sync --locked --all-groups, Ruff, Pyright, and pytest on main pushes and pull requests. Local evidence at e337fa0: Ruff passes; Pyright 0 errors; 14 tests pass. Remote workflow run has not yet been observed.",
+        "testStrategy": "Run the exact workflow commands locally and inspect a GitHub Actions run after push.",
+        "status": "done",
+        "dependencies": [
+          "1"
+        ],
+        "priority": "medium",
+        "subtasks": [],
+        "updatedAt": "2026-12-12T01:23:12.881Z"
+      },
+      {
+        "id": "4",
+        "title": "KIN-004: Complete repository audit and measured baseline",
+        "description": "Audit capture/buffering, actual camera mode/FPS, blocking work, MediaPipe configuration, frame copies, cursor smoothing/acceleration, gesture transitions, relative rounding, tracking loss/reacquisition, and uinput dispatch. Establish a baseline with evidence.",
+        "details": "Existing code audit: single-threaded capture/inference; OpenCV requests 1280x720/60 MJPG without confirming negotiation; pose model initialized unconditionally; frame BGR->RGB conversion and MediaPipe calls block the main loop; cursor uses timestamped OneEuro plus relative accel/subpixel remainder; lost() releases mouse buttons and reanchors; uinput move emits relative events. Hardware observed: Logitech C920 on /dev/video0; advertises MJPEG 640x480@30 and 1280x720@30, not 60; YUYV 640x480@30 and 1280x720 max 10 per advertised modes. Two v4l2-ctl stream runs reported unstable ~9-15 fps at 640x480 MJPEG and ~15.5 fps at 1280x720 MJPEG, without inference; no motion-to-screen measurement. Need controlled rerun and app baseline.",
+        "testStrategy": "Record commands, negotiated device state, warmup, sample duration and percentiles; report no physical motion latency unless measured with external timing.",
+        "status": "done",
+        "dependencies": [
+          "2"
+        ],
+        "priority": "medium",
+        "subtasks": [],
+        "updatedAt": "2026-12-12T01:31:51.383Z"
+      },
+      {
+        "id": "5",
+        "title": "KIN-005: Build bounded low-latency camera pipeline",
+        "description": "Dedicated capture worker; one shared physical session; latest-frame-only bounded buffer; monotonic timestamps; explicit ownership; minimal copies; independent inference/rendering; disconnect recovery; actual negotiated settings.",
+        "details": "Verified implementation: dedicated LatestFrameCamera capture worker with one latest-frame slot, monotonic read-completion timestamps, immutable published arrays, sequence/drop accounting, negotiated resolution/FPS/FourCC, mode enumeration, disconnect retry, lock-protected capture replacement and shutdown. Tests cover latest-only behavior, immutable image ownership, disconnect/recovery and worker close. Physical C920 capture runs confirmed ~15 FPS in current auto-exposure lighting at requested 1280x720/30; MJPEG and YUYV supported modes were evaluated and the original camera setting restored. Evidence: uv run pytest -q (22 passed); Ruff and Pyright pass; docs/performance-baseline.md.",
+        "testStrategy": "Deterministic tests for latest buffer, timestamp, drop count, disconnect/recovery and close; verify one camera session and measure frame age on C920.",
+        "status": "done",
+        "dependencies": [
+          "4"
+        ],
+        "priority": "medium",
+        "subtasks": [],
+        "updatedAt": "2026-12-12T01:36:38.146Z"
+      },
+      {
+        "id": "6",
+        "title": "KIN-006: Evaluate V4L2 modes and MediaPipe backends",
+        "description": "Enumerate modes and compare MJPEG/uncompressed at supported 640x480 and 1280x720 rates; evaluate synchronous VIDEO, LIVE_STREAM, CPU and only genuinely supported GPU. Avoid unsupported modes and skip unnecessary pose inference.",
+        "details": "Completed backend and V4L2 evaluation on MediaPipe 1.1.1 / Logitech C920 / RTX 3070. The camera advertises MJPEG 640x480@30 and 1280x720@30; YUYV 640x480@30 and 1280x720@10; 1280x720@60 is unsupported and not forced. Capture-only trials and actual lighting-limited ~15 FPS are in docs/performance-baseline.md. Runtime accepted VIDEO/LIVE_STREAM and CPU/GPU. Isolated 120-call VIDEO benchmark: CPU 94.9 calls/s, inference p50/p95/p99 8.08/10.20/10.47 ms; GPU 205.8 calls/s, 3.01/4.05/4.52 ms. Paced LIVE_STREAM returned 60/60 callbacks at ~14-15 FPS with no drops; integrated 8s dry-runs stayed camera-paced with no unreturned requests. Forced desk + no-presence skips pose initialization/inference. GPU emitted unresolved TensorFlow Lite multiple-write synchronization warning; it is opt-in and CPU remains recommended/default. Physical motion-to-screen not measured. Verification: Ruff, Pyright (0 errors), pytest (22 passed), uv build succeeded; docs contain reproducible commands and limitations.",
+        "testStrategy": "Compare only camera-advertised V4L2 modes and record actual negotiated settings; benchmark installed MediaPipe VIDEO/LIVE_STREAM and CPU/GPU modes; integrated dry-run and tests must show bounded callback delivery, camera-paced execution and no unnecessary forced desk/no-presence pose inference. Record unresolved runtime warnings and avoid claiming physical latency.",
+        "status": "done",
+        "dependencies": [
+          "4",
+          "5"
+        ],
+        "priority": "medium",
+        "subtasks": [],
+        "updatedAt": "2026-12-12T01:45:44.067Z"
+      },
+      {
+        "id": "7",
+        "title": "KIN-007: Complete latency and utilization instrumentation",
+        "description": "Measure capture/inference FPS, frame age, inference and processing latency, software capture-to-uinput estimate, p50/p95/p99, dropped frames, and CPU/GPU utilization when measurable; label physical latency separately.",
+        "details": "Verified --metrics reports measured camera/inference rates, read-return-to-processing queue residence, hand/pose inference, processing and software read-to-input-submission percentiles, dropped frames, pending/replaced async results, process CPU as % of one logical core and device-wide NVIDIA GPU utilization from a background sampler. Percentile/counter/resource helpers have unit tests. Hardware evidence in docs/performance-baseline.md; physical sensor/frame age, GPU attribution and motion-to-screen latency are explicitly unavailable/not measured. Ruff, Pyright and 22 tests pass.",
+        "testStrategy": "Unit test percentile and counters; use a time-windowed C920 run and corroborate CPU/GPU from available OS tools; explicitly exclude physical motion latency.",
+        "status": "done",
+        "dependencies": [
+          "5"
+        ],
+        "priority": "medium",
+        "subtasks": [],
+        "updatedAt": "2026-12-12T01:37:46.816Z"
+      },
+      {
+        "id": "8",
+        "title": "KIN-008: Improve cursor movement quality",
+        "description": "Implement/select raw, improved One Euro, EMA, adaptive Kalman, bounded prediction; timestamp-aware adaptive smoothing, palm stability, dead zones, acceleration, outlier protection, identity/reacquisition, optional bounded interpolation; evaluate relative/absolute/hybrid mapping; retain relative and multi-monitor Wayland support; control region, clutch, presets.",
+        "details": "Implemented timestamp-aware selectable raw, One Euro, EMA and scalar Kalman filters; precision/balanced/responsive/raw/custom presets; configurable normalized control region, deadzone, landmark-speed outlier bound, subpixel remainder and optional capped prediction. Existing relative uinput mapping and fist clutch remain; loss resets filters and reanchors on reacquisition. Synthetic 60 Hz filter comparison is documented in docs/performance-baseline.md (jitter RMS and step response), along with rationale for retaining relative mapping and limits of absolute mapping without desktop layout. Tests cover filter behavior/reset, prediction cap, preset validity, outlier bounds, deadzone, region clamp, reacquisition and subpixel accumulation. Evidence: Ruff clean, Pyright 0 errors, 35 tests pass, uv build succeeds; 7-second CPU LIVE_STREAM raw-preset C920 dry-run at ~15 FPS, zero drops/unreturned callbacks, no pose inference. Physical cursor movement/feel and motion-to-screen latency were not tested.",
+        "testStrategy": "Use deterministic jitter, step, outlier, sudden-stop/reacquisition and subpixel traces; compare smoothing jitter/response; exercise each preset and bounds; preserve relative mapping. Hardware cursor feel remains an explicit manual acceptance step because automated dry-run cannot verify physical motion.",
+        "status": "done",
+        "dependencies": [
+          "4",
+          "7"
+        ],
+        "priority": "medium",
+        "subtasks": [],
+        "updatedAt": "2026-12-12T01:50:50.622Z"
+      },
+      {
+        "id": "9",
+        "title": "KIN-009: Refactor gesture recognition with safe lifecycle",
+        "description": "Extensible gesture registry with confidence, hysteresis, thresholds, hold/cooldown, start/update/end/trigger, conflict resolution, tracking loss recovery, both hands; implement listed hand gestures/swipes; avoid click jumps and accidental clicks; guarantee key/button release.",
+        "details": "Current state machine supports one hand with open/fist/pinch/two-finger scroll, fist clutch and toggle, pinch hysteresis, settle delay, release_all on lost. Other listed gestures, two-hand support, key actions, generic lifecycle and complete safety coverage remain.",
+        "testStrategy": "Synthetic gesture traces for thresholds, cooldown, conflicts, tracking interruption and transitions; assert no cursor jumps, accidental clicks or held inputs after exception/shutdown.",
+        "status": "in-progress",
+        "dependencies": [
+          "8"
+        ],
+        "priority": "medium",
+        "subtasks": [],
+        "updatedAt": "2026-12-12T01:51:10.380Z"
+      },
+      {
+        "id": "10",
+        "title": "KIN-010: Add independently scheduled face and body modules",
+        "description": "Add configurable Face Landmarker, blendshapes, head pose, eye/mouth openness, smile/wink/brow, nod/shake, experimental visual laughter and body pose; schedule independently; no emotion inference; microphone laughter remains a future optional local interface.",
+        "details": "Current code only has body pose for presence, desk/couch and couch gestures. Face tracking and independent scheduling are not implemented.",
+        "testStrategy": "Model-free unit tests around scheduling/data contracts plus runtime backend checks; verify face/body do not lower hand rate unnecessarily and descriptions do not claim emotional certainty.",
+        "status": "pending",
+        "dependencies": [
+          "5",
+          "9"
+        ],
+        "priority": "medium",
+        "subtasks": []
+      },
+      {
+        "id": "11",
+        "title": "KIN-011: Modularize application lifecycle and services",
+        "description": "Separate camera, frame distribution, trackers, landmark processing, gestures, cursor, event bus, action registry, profiles, metrics, preview and lifecycle; independently enable input, reactions and virtual camera; XDG configuration; preserve CLI.",
+        "details": "Current implementation remains largely in __init__.py; no event bus, action registry, profile manager, app lifecycle abstraction, or persistent config.",
+        "testStrategy": "Module-level tests, profile isolation, single-camera-session test and CLI compatibility smoke test.",
+        "status": "pending",
+        "dependencies": [
+          "5",
+          "9"
+        ],
+        "priority": "medium",
+        "subtasks": []
+      },
+      {
+        "id": "12",
+        "title": "KIN-012: Extend safe desktop control",
+        "description": "Keep uinput; action registry for mouse, keyboard shortcuts, KDE, MPRIS, D-Bus, notifications, authorized custom commands; accessible emergency stop; no root requirement; GUI input injection disabled by default; safe dry run.",
+        "details": "Current working uinput mouse, MPRIS via playerctl, loginctl and notify-send exist; dry-run exists. Keyboard/KDE/D-Bus/custom action registry and emergency stop remain.",
+        "testStrategy": "Dry-run action tests; release guarantees on loss/shutdown/exceptions; GUI default disabled test; confirm no root dependency.",
+        "status": "pending",
+        "dependencies": [
+          "9",
+          "11"
+        ],
+        "priority": "medium",
+        "subtasks": []
+      },
+      {
+        "id": "13",
+        "title": "KIN-013: Implement native PySide6/Qt Quick GUI and profiles",
+        "description": "After tracking is verified, create graphite/violet KDE-native GUI, tray and Overview, Tracking Lab, Performance Lab, Gestures, Profiles (Desktop/Gaming/Media/Discord/Custom), Settings. Inference/camera never block GUI; Discord mode has desktop control off by default.",
+        "details": "No GUI dependency or GUI code exists; `--gui` is not implemented. Do not start until tracking foundation is verified.",
+        "testStrategy": "GUI smoke test and thread responsiveness under inference; verify new GUI starts with input disabled and profile isolation.",
+        "status": "pending",
+        "dependencies": [
+          "5",
+          "7",
+          "11",
+          "12"
+        ],
+        "priority": "medium",
+        "subtasks": []
+      },
+      {
+        "id": "14",
+        "title": "KIN-014: Prepare shared-stream reaction and virtual-camera architecture",
+        "description": "Define compositor and overlays for transparent PNG/GIF/video, face anchors, zoom, gesture triggers, optional sound and v4l2loopback output; consume shared physical stream; do not claim unfinished output is implemented.",
+        "details": "No compositor, reaction engine or virtual-camera output exists. Architecture interfaces only after shared frame distribution is established.",
+        "testStrategy": "Contract/unit tests prove reactions consume shared frames without reopening physical webcam; docs clearly label future functionality.",
+        "status": "pending",
+        "dependencies": [
+          "5",
+          "11"
+        ],
+        "priority": "medium",
+        "subtasks": []
+      },
+      {
+        "id": "15",
+        "title": "KIN-015: Finish automated verification and delivery docs",
+        "description": "Cover frame buffers/timestamps/filter/prediction/subpixels/gesture hysteresis/click safety/buttons/profiles/workers/camera recovery; synthetic jitter, movement, pinch and interruption sequences; provide benchmark commands, hardware checklist and final report.",
+        "details": "Current suite has 14 tests, including one latest-buffer test, original gesture/presence tests. Most required deterministic tests and acceptance checklist are outstanding.",
+        "testStrategy": "Run complete lint/type/test/build suite; benchmark on actual supported camera/hardware; clearly report limitations and exact CLI/GUI commands.",
+        "status": "pending",
+        "dependencies": [
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14"
+        ],
+        "priority": "medium",
+        "subtasks": []
+      },
+      {
+        "id": "16",
+        "title": "KIN-016: Commit and safely publish verified increments",
+        "description": "Commit verified work incrementally with descriptive messages and push only to new origin. Before each push verify repo owner/visibility and remotes; never force push, discard history or push upstream.",
+        "details": "Initial history push and e337fa0 push completed. Both used gh repo view and remote/main checks immediately before push. Ongoing for remaining tasks.",
+        "testStrategy": "For each push, confirm gh owner EmkaczLabs/kinetic, public visibility, origin URL, upstream URL, main branch and fast-forward state.",
+        "status": "in-progress",
+        "dependencies": [
+          "2",
+          "3",
+          "4",
+          "5",
+          "6",
+          "7",
+          "8",
+          "9",
+          "10",
+          "11",
+          "12",
+          "13",
+          "14",
+          "15"
+        ],
+        "priority": "medium",
+        "subtasks": [],
+        "updatedAt": "2026-12-12T01:21:54.873Z"
+      }
+    ],
+    "metadata": {
+      "version": "1.0.0",
+      "lastModified": "2026-12-12T01:51:10.385Z",
+      "taskCount": 16,
+      "completedCount": 8,
+      "tags": [
+        "master"
+      ]
+    }
+  }
+}

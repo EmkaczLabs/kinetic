@@ -72,3 +72,41 @@ def test_two_fingers_scroll_up():
     ctl = Controller(m, Config())
     run(ctl, [pose(0.5, 0.6 - i * 0.005, TWO) for i in range(30)])
     assert m.wheel > 120 and m.dx == 0 and m.dy == 0
+
+
+def test_sudden_landmark_outlier_has_bounded_cursor_motion():
+    m = FakeMouse()
+    ctl = Controller(m, Config(max_hand_speed=3.0))
+    run(ctl, [pose(0.5, 0.5), pose(0.9, 0.5)], dt=1 / 60)
+    assert 0 < m.dx < 600
+
+
+def test_deadzone_suppresses_small_stationary_jitter():
+    m = FakeMouse()
+    ctl = Controller(m, Config(deadzone=0.02, smoothing="raw"))
+    run(ctl, [pose(0.5 + (i % 2) * 0.005, 0.5) for i in range(20)])
+    assert m.dx == 0
+
+
+def test_control_region_clamps_motion_outside_selected_bounds():
+    m = FakeMouse()
+    ctl = Controller(m, Config(smoothing="raw", control_region=(0.25, 0.25, 0.75, 0.75)))
+    run(ctl, [pose(0.9, 0.5), pose(0.95, 0.5)])
+    assert m.dx == 0
+
+
+def test_tracking_reacquisition_reanchors_without_a_cursor_jump():
+    m = FakeMouse()
+    ctl = Controller(m, Config(smoothing="raw"))
+    t = run(ctl, [pose(0.4, 0.5), pose(0.41, 0.5)])
+    before_loss = m.dx
+    ctl.lost()
+    ctl.update(pose(0.95, 0.5), t + 0.1)
+    assert m.dx == before_loss
+
+
+def test_subpixel_relative_motion_accumulates_until_a_whole_pixel():
+    m = FakeMouse()
+    ctl = Controller(m, Config(smoothing="raw", accel=0.0, sensitivity=1800.0))
+    run(ctl, [pose(0.5 + i * 0.0001, 0.5) for i in range(12)])
+    assert m.dx == 1

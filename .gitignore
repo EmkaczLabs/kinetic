@@ -6,3 +6,9 @@ __pycache__/
 *.pyc
 .pytest_cache/
 models/
+
+# Local Task Master configuration/state is machine-specific. Keep the task
+# ledger itself tracked so Task Master can be used after checkout.
+.taskmaster/config.json
+.taskmaster/state.json
+.taskmaster/templates/

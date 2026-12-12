@@ -1,6 +1,8 @@
 """Find and open V4L2 webcams."""
 
 import os
+import shutil
+import subprocess
 import threading
 import time
 from collections.abc import Callable
@@ -52,11 +54,18 @@ def pick_camera(device: str) -> int:
     return int(os.path.realpath(device).removeprefix("/dev/video"))
 
 
-def open_camera(device: str, width: int, height: int, fps: int) -> cv2.VideoCapture:
+def open_camera(
+    device: str,
+    width: int,
+    height: int,
+    fps: int,
+    pixel_format: str = "auto",
+) -> cv2.VideoCapture:
     cap = cv2.VideoCapture(pick_camera(device), cv2.CAP_V4L2)
     if not cap.isOpened():
         raise SystemExit(f"Cannot open camera {device} (is OBS or another app using it?)")
-    cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter.fourcc(*"MJPG"))
+    preferred_fourcc = "YUYV" if pixel_format == "yuyv" else "MJPG"
+    format_accepted = cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter.fourcc(*preferred_fourcc))
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
     cap.set(cv2.CAP_PROP_FPS, fps)
@@ -66,9 +75,17 @@ def open_camera(device: str, width: int, height: int, fps: int) -> cv2.VideoCapt
         int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)),
         cap.get(cv2.CAP_PROP_FPS),
     )
+    code = int(cap.get(cv2.CAP_PROP_FOURCC))
+    actual_fourcc = "".join(chr((code >> (8 * i)) & 0xFF) for i in range(4))
+    if pixel_format != "auto" and (not format_accepted or actual_fourcc != preferred_fourcc):
+        print(
+            f"Requested {preferred_fourcc} was not negotiated; using camera format {actual_fourcc!r}.",
+            flush=True,
+        )
     print(
         f"Camera negotiated {negotiated[0]}x{negotiated[1]} "
-        f"at {negotiated[2]:.1f} FPS (requested {width}x{height} at {fps})",
+        f"at {negotiated[2]:.1f} FPS as {actual_fourcc!r} "
+        f"(requested {width}x{height} at {fps})",
         flush=True,
     )
     return cap
@@ -83,11 +100,14 @@ class LatestFrameCamera:
         width: int,
         height: int,
         fps: int,
-        capture_factory: Callable[[str, int, int, int], cv2.VideoCapture] = open_camera,
+        capture_factory: Callable[..., cv2.VideoCapture] = open_camera,
+        pixel_format: str = "auto",
     ):
         self.device, self.width, self.height, self.fps = device, width, height, fps
+        self.pixel_format = pixel_format
         self._capture_factory = capture_factory
-        self._capture = capture_factory(device, width, height, fps)
+        self._capture = capture_factory(device, width, height, fps, pixel_format)
+        self._capture_lock = threading.Lock()
         self._condition = threading.Condition()
         self._stopping = threading.Event()
         self._latest: CapturedFrame | None = None
@@ -104,24 +124,29 @@ class LatestFrameCamera:
 
     @property
     def actual_settings(self) -> dict[str, float | int | str]:
-        cap = self._capture
-        code = int(cap.get(cv2.CAP_PROP_FOURCC))
+        with self._capture_lock:
+            cap = self._capture
+            width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+            height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+            fps = cap.get(cv2.CAP_PROP_FPS)
+            code = int(cap.get(cv2.CAP_PROP_FOURCC))
         fourcc = "".join(chr((code >> (8 * i)) & 0xFF) for i in range(4))
         return {
-            "width": int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)),
-            "height": int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)),
-            "fps": cap.get(cv2.CAP_PROP_FPS),
+            "width": width,
+            "height": height,
+            "fps": fps,
             "fourcc": fourcc,
         }
 
     @property
     def stats(self) -> dict[str, float | int | str | None]:
-        return {
-            "capture_fps": self._fps,
-            "dropped_frames": self._dropped,
-            "captured_frames": self._captured,
-            "error": self._error,
-        }
+        with self._condition:
+            return {
+                "capture_fps": self._fps,
+                "dropped_frames": self._dropped,
+                "captured_frames": self._captured,
+                "error": self._error,
+            }
 
     def read(self, after_sequence: int = 0, timeout: float = 2.0) -> CapturedFrame:
         deadline = time.monotonic() + timeout
@@ -143,25 +168,38 @@ class LatestFrameCamera:
 
     def _capture_loop(self) -> None:
         while not self._stopping.is_set():
-            ok, image = self._capture.read()
+            with self._capture_lock:
+                capture = self._capture
+            try:
+                ok, image = capture.read()
+            except cv2.error:
+                ok, image = False, None
             captured_at = time.monotonic()
-            if not ok:
-                self._capture.release()
+            if not ok or image is None:
+                capture.release()
                 if self._stopping.wait(0.5):
                     break
                 try:
-                    self._capture = self._capture_factory(self.device, self.width, self.height, self.fps)
-                except (SystemExit, cv2.error) as exc:
+                    replacement = self._capture_factory(
+                        self.device, self.width, self.height, self.fps, self.pixel_format
+                    )
+                except (SystemExit, OSError, RuntimeError, cv2.error) as exc:
                     with self._condition:
                         self._error = f"Camera recovery failed: {exc}"
                         self._condition.notify_all()
                     if self._stopping.wait(2.0):
                         break
                     continue
+                with self._capture_lock:
+                    if self._stopping.is_set():
+                        replacement.release()
+                        break
+                    self._capture = replacement
                 with self._condition:
                     self._error = None
                 continue
 
+            image.setflags(write=False)
             with self._condition:
                 self._sequence += 1
                 self._latest = CapturedFrame(image, captured_at, self._sequence)
@@ -178,8 +216,12 @@ class LatestFrameCamera:
         self._stopping.set()
         with self._condition:
             self._condition.notify_all()
-        self._capture.release()
-        self._thread.join(timeout=3.0)
+        with self._capture_lock:
+            capture = self._capture
+        try:
+            capture.release()
+        finally:
+            self._thread.join(timeout=3.0)
 
 
 def print_cameras() -> None:
@@ -193,3 +235,24 @@ def print_cameras() -> None:
         print("\nStable names (survive replugging):")
         for link in links:
             print(f"  {link}")
+
+
+def print_camera_modes(device: str = "auto") -> None:
+    """Print V4L2-advertised formats, sizes and rates when v4l2-ctl is installed."""
+    tool = shutil.which("v4l2-ctl")
+    if tool is None:
+        raise SystemExit("Camera mode enumeration requires v4l2-ctl (package: v4l-utils).")
+    path = f"/dev/video{pick_camera(device)}"
+    try:
+        result = subprocess.run(
+            [tool, "--device", path, "--list-formats-ext"],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise SystemExit(f"Could not enumerate camera modes for {path}: {exc}") from exc
+    if result.returncode:
+        raise SystemExit(result.stderr.strip() or f"v4l2-ctl failed for {path}")
+    print(result.stdout, end="")

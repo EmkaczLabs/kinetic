@@ -1,13 +1,16 @@
 """Virtual mouse through /dev/uinput. Works on Wayland and X11."""
 
-from evdev import UInput, ecodes as e
+from collections.abc import Sequence
+
+from evdev import UInput
+from evdev import ecodes as e
 
 WHEEL_NOTCH = 120  # REL_WHEEL_HI_RES units per classic wheel notch
 
 
 class VirtualMouse:
-    def __init__(self, name: str = "wayhand"):
-        caps = {
+    def __init__(self, name: str = "Kinetic"):
+        caps: dict[int, Sequence[int]] = {
             e.EV_KEY: [e.BTN_LEFT, e.BTN_RIGHT, e.BTN_MIDDLE],
             e.EV_REL: [e.REL_X, e.REL_Y, e.REL_WHEEL, e.REL_WHEEL_HI_RES],
         }

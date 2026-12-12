@@ -5,7 +5,7 @@ import subprocess
 
 def _out(*args: str) -> str:
     try:
-        return subprocess.run(args, capture_output=True, text=True, timeout=2).stdout.strip()
+        return subprocess.run(args, check=False, capture_output=True, text=True, timeout=2).stdout.strip()
     except (OSError, subprocess.TimeoutExpired):
         return ""
 
@@ -28,7 +28,7 @@ class Desktop:
 
     def notify(self, msg: str) -> None:
         print(msg, flush=True)
-        _fire("notify-send", "-t", "1500", "wayhand", msg)
+        _fire("notify-send", "-t", "1500", "Kinetic", msg)
 
     def playing_players(self) -> list[str]:
         players = _out("playerctl", "-l").splitlines()

@@ -10,9 +10,9 @@ class PresenceConfig:
 
 
 class Presence:
-    def __init__(self, desktop, cfg: PresenceConfig = PresenceConfig()):
+    def __init__(self, desktop, cfg: PresenceConfig | None = None):
         self.desktop = desktop
-        self.cfg = cfg
+        self.cfg = cfg or PresenceConfig()
         self.last_seen: float | None = None
         self.away = False
         self.locked_by_us = False

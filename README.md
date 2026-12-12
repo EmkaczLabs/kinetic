@@ -1,4 +1,6 @@
-# WayHand
+# Kinetic
+
+Real-time gesture control, computer vision and reactive virtual camera for Linux.
 
 **Control your Linux desktop with your hands and a plain webcam, on Wayland.**
 
@@ -9,13 +11,17 @@ couch and raise a hand to pause the movie.
 No special hardware: any webcam works. Everything runs locally on the CPU with
 Google's MediaPipe models.
 
+Current releases provide webcam gesture tracking and desktop control. The
+native GUI and reactive virtual-camera output are planned work and are not
+available yet.
+
 ## Why this one
 
 Most webcam gesture projects move the mouse with `pyautogui` or `xdotool`.
 Those only work on X11, so on a modern Wayland desktop (KDE Plasma, GNOME)
 the cursor does not move at all.
 
-wayhand creates a **real virtual mouse through `/dev/uinput`**, the same
+kinetic creates a **real virtual mouse through `/dev/uinput`**, the same
 kernel interface a USB mouse uses. The compositor cannot tell it apart from
 hardware, so it works on Wayland and X11 alike, with any app.
 
@@ -91,30 +97,39 @@ VLC, Spotify and other players.
 ## Run
 
 ```sh
-git clone <this repo> && cd wayhand
-uv run wayhand --preview
+git clone https://github.com/EmkaczLabs/kinetic.git && cd kinetic
+uv run kinetic --preview
 ```
 
 The first start downloads the MediaPipe models (~14 MB) to `models/`.
 
 | Command | What it does |
 |---|---|
-| `uv run wayhand` | Run without a window |
-| `uv run wayhand --preview` | Show the camera with a debug overlay |
-| `uv run wayhand --dry-run --preview` | Detect only: no mouse events, no media actions |
-| `uv run wayhand --mode desk` | Force a mode: `auto` (default), `desk` or `couch` |
-| `uv run wayhand --no-presence` | Do not pause media or lock when you leave |
+| `uv run kinetic` | Run without a window |
+| `uv run kinetic --preview` | Show the camera with a debug overlay |
+| `uv run kinetic --dry-run --preview` | Detect only: no mouse events, no media actions |
+| `uv run kinetic --mode desk` | Force a mode: `auto` (default), `desk` or `couch` |
+| `uv run kinetic --no-presence` | Do not pause media or lock when you leave |
+| `uv run kinetic --mode desk --no-presence --metrics` | Print capture, inference and processing metrics |
 
 Press `q` or `Esc` in the preview window, or `Ctrl+C` in the terminal, to quit.
+The legacy `uv run wayhand ...` command remains available for compatibility.
+
+Kinetic follows the XDG configuration location `~/.config/kinetic/` (or
+`$XDG_CONFIG_HOME/kinetic/`).
+
+The capture-to-input number measures software time through event submission; it
+does not measure physical hand-to-screen latency. CPU and GPU utilization are
+reported as unavailable until a portable measurement source is added.
 
 ## Choosing a camera
 
-By default wayhand uses the first real webcam and skips virtual ones
+By default kinetic uses the first real webcam and skips virtual ones
 (OBS Virtual Camera, DroidCam and other v4l2loopback devices). To see what
 you have:
 
 ```sh
-uv run wayhand --list-cameras
+uv run kinetic --list-cameras
 ```
 
 ```
@@ -128,8 +143,8 @@ Stable names (survive replugging):
 Then pick one with `--camera`:
 
 ```sh
-uv run wayhand --camera /dev/video1
-uv run wayhand --camera /dev/v4l/by-id/usb-Insta360_Insta360_Link_2C_Pro-video-index0
+uv run kinetic --camera /dev/video1
+uv run kinetic --camera /dev/v4l/by-id/usb-Insta360_Insta360_Link_2C_Pro-video-index0
 ```
 
 The `/dev/v4l/by-id/...` path is best: `/dev/videoN` numbers can change when
@@ -167,14 +182,14 @@ webcam ─► MediaPipe Hand Landmarker ─► gesture state machine ─► /dev
 
 | File | Role |
 |---|---|
-| `src/wayhand/__init__.py` | Main loop and command line |
-| `src/wayhand/gestures.py` | Hand pose → mouse state machine |
-| `src/wayhand/couch.py` | Body pose, desk/couch switching, couch gestures |
-| `src/wayhand/presence.py` | Pause, lock and resume |
-| `src/wayhand/vmouse.py` | Virtual mouse on `/dev/uinput` |
-| `src/wayhand/filters.py` | One Euro filter |
-| `src/wayhand/camera.py` | Finding and opening webcams |
-| `src/wayhand/media.py` | `playerctl`, `loginctl`, notifications |
+| `src/kinetic/__init__.py` | Main loop and command line |
+| `src/kinetic/gestures.py` | Hand pose → mouse state machine |
+| `src/kinetic/couch.py` | Body pose, desk/couch switching, couch gestures |
+| `src/kinetic/presence.py` | Pause, lock and resume |
+| `src/kinetic/vmouse.py` | Virtual mouse on `/dev/uinput` |
+| `src/kinetic/filters.py` | One Euro filter |
+| `src/kinetic/camera.py` | Finding and opening webcams |
+| `src/kinetic/media.py` | `playerctl`, `loginctl`, notifications |
 
 ## Tests
 

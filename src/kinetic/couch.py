@@ -71,9 +71,9 @@ class Body:
             if min(self.vis[wr], self.vis[el]) < VISIBLE:
                 continue
             wy = self.pts[wr][1]
-            if wy < self.pts[el][1] and wy < self.pts[sh][1] + 0.05:
-                if best is None or wy < self.pts[best[0]][1]:
-                    best = (wr, el)
+            if (wy < self.pts[el][1] and wy < self.pts[sh][1] + 0.05
+                    and (best is None or wy < self.pts[best[0]][1])):
+                best = (wr, el)
         return best
 
 
@@ -87,9 +87,9 @@ class ModeConfig:
 
 
 class ModeSwitch:
-    def __init__(self, mode: str = "desk", cfg: ModeConfig = ModeConfig()):
+    def __init__(self, mode: str = "desk", cfg: ModeConfig | None = None):
         self.mode = mode
-        self.cfg = cfg
+        self.cfg = cfg or ModeConfig()
         self.since: float | None = None
 
     def update(self, scale: float | None, t: float) -> bool:
@@ -124,8 +124,8 @@ class CouchConfig:
 
 
 class CouchGestures:
-    def __init__(self, cfg: CouchConfig = CouchConfig()):
-        self.cfg = cfg
+    def __init__(self, cfg: CouchConfig | None = None):
+        self.cfg = cfg or CouchConfig()
         self.track: deque[tuple[float, np.ndarray]] = deque()
         self.open_since: float | None = None
         self.armed = True          # hand must drop before the next play/pause

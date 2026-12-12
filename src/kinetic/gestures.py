@@ -9,12 +9,21 @@ Gestures:
   fist held HOLD_TOGGLE s toggle control on/off
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import Protocol
 
 import numpy as np
 from evdev import ecodes as e
 
 from .filters import OneEuro
+
+
+class Mouse(Protocol):
+    def move(self, dx: int, dy: int) -> None: ...
+    def scroll(self, hires: int) -> None: ...
+    def button(self, btn: int, down: bool) -> None: ...
+    def release_all(self) -> None: ...
 
 WRIST, THUMB_TIP = 0, 4
 # (tip, pip) per finger
@@ -74,10 +83,10 @@ def analyse(landmarks, aspect: float, cfg: Config) -> Pose:
 
 @dataclass
 class Controller:
-    mouse: object
+    mouse: Mouse
     cfg: Config = field(default_factory=Config)
     enabled: bool = True
-    on_toggle: object = None      # callable(enabled: bool)
+    on_toggle: Callable[[bool], None] | None = None
 
     def __post_init__(self):
         self.fx = OneEuro(self.cfg.min_cutoff, self.cfg.beta)

@@ -1,7 +1,7 @@
 import numpy as np
 from evdev import ecodes as e
 
-from wayhand.gestures import Config, Controller, Pose
+from kinetic.gestures import Config, Controller, Pose
 
 OPEN = {"index": True, "middle": True, "ring": True, "pinky": True}
 FIST = dict.fromkeys(OPEN, False)

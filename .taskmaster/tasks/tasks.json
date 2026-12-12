@@ -31,7 +31,7 @@
         "id": "3",
         "title": "KIN-003: Configure CI quality checks",
         "description": "Add GitHub Actions for automated linting, type checking and tests.",
-        "details": "Workflow .github/workflows/ci.yml runs uv sync --locked --all-groups, Ruff, Pyright, and pytest on main pushes and pull requests. Local evidence at e337fa0: Ruff passes; Pyright 0 errors; 14 tests pass. Remote workflow run has not yet been observed.",
+        "details": "Workflow .github/workflows/ci.yml runs locked uv sync, Ruff, Pyright and pytest for main pushes and pull requests. It installs libegl1 for PySide6 offscreen tests and libgles2 for MediaPipe. Verified successful GitHub Actions run 48920582262 on commit 8153b5ff1fcd10f522fd60c86a36a1b3c7d3456d: sync, Ruff, Pyright and pytest all passed. Earlier runs before native runtime packages failed during collection/runtime; fixed and rerun successfully.",
         "testStrategy": "Run the exact workflow commands locally and inspect a GitHub Actions run after push.",
         "status": "done",
         "dependencies": [
@@ -131,7 +131,7 @@
         "id": "10",
         "title": "KIN-010: Add independently scheduled face and body modules",
         "description": "Add configurable Face Landmarker, blendshapes, head pose, eye/mouth openness, smile/wink/brow, nod/shake, experimental visual laughter and body pose; schedule independently; no emotion inference; microphone laughter remains a future optional local interface.",
-        "details": "Implemented optional local Face Landmarker with landmarks, blendshapes, facial transformation matrix, eye/mouth openness, smile blendshape measurement, wink, eyebrow raise, head pitch/yaw and temporal nod/shake heuristics. Experimental laughter score combines temporal nose motion and expression change with jaw/smile blendshapes; documentation explicitly avoids emotion claims and no microphone path is included. Pose and face execute in a background latest-frame worker with independent rate controls and bounded replace-latest input; pose remains off in forced desk/no-presence unless explicitly otherwise required. Main hand loop remains camera-paced. Verification: fake analyzer scheduler and face signal tests; Ruff clean, Pyright 0, 51 tests pass, wheel builds. Face model downloaded and initialized locally. 8-second combined C920 dry-run: hand/camera ~15 FPS, no dropped frames/unreturned callbacks; hand inference p95 9.4\u201313.6 ms, pose p95 9.2\u201312.4 ms, face p95 1.4\u20131.9 ms, process CPU ~31.5\u201333.9% of one core. Face/body outputs were not accepted against a human gesture dataset; physical motion-to-screen not measured. See docs/face-tracking.md.",
+        "details": "Implemented optional local Face Landmarker with landmarks, blendshapes, facial transformation matrix, eye/mouth openness, smile blendshape measurement, wink, eyebrow raise, head pitch/yaw and temporal nod/shake heuristics. Experimental laughter score combines temporal nose motion and expression change with jaw/smile blendshapes; documentation explicitly avoids emotion claims and no microphone path is included. Pose and face execute in a background latest-frame worker with independent rate controls and bounded replace-latest input; pose remains off in forced desk/no-presence unless explicitly otherwise required. Main hand loop remains camera-paced. Verification: fake analyzer scheduler and face signal tests; Ruff clean, Pyright 0, 51 tests pass, wheel builds. Face model downloaded and initialized locally. 8-second combined C920 dry-run: hand/camera ~15 FPS, no dropped frames/unreturned callbacks; hand inference p95 9.4–13.6 ms, pose p95 9.2–12.4 ms, face p95 1.4–1.9 ms, process CPU ~31.5–33.9% of one core. Face/body outputs were not accepted against a human gesture dataset; physical motion-to-screen not measured. See docs/face-tracking.md.",
         "testStrategy": "Unit-test face signal extraction and temporal nod/shake/laughter heuristic, independent pose/face schedules, replace-latest behavior under slow auxiliary inference, worker shutdown, and forced desk/no-presence pose skip. Runtime dry-run verifies model initialization and hand capture/inference rates; do not make emotion or physical latency claims.",
         "status": "done",
         "dependencies": [
@@ -284,7 +284,7 @@
         "id": "15",
         "title": "KIN-015: Finish automated verification and delivery docs",
         "description": "Cover frame buffers/timestamps/filter/prediction/subpixels/gesture hysteresis/click safety/buttons/profiles/workers/camera recovery; synthetic jitter, movement, pinch and interruption sequences; provide benchmark commands, hardware checklist and final report.",
-        "details": "Final verification: uv run ruff check . passed; uv run pyright reported 0 errors; uv run pytest -q passed 71 tests; uv build produced source and wheel distributions (uv reports its installed 0.13.9 is newer than the project build requirement <0.13). Offscreen Qt test passed; graceful 2.5-second C920 GUI run negotiated 1280x720 MJPG/30 and exited 0. Wheel includes kinetic/gui.py, kinetic/ui/Main.qml, kinetic/frames.py and kinetic/reactions.py. Docs include reproducible tracking/backend commands, GUI run command and hardware acceptance checklist. No physical pointer-feel or motion-to-screen claim.",
+        "details": "Final verification: uv run ruff check . passed; uv run pyright reported 0 errors; uv run pytest -q passed 71 tests; uv build produced source and wheel distributions (uv reports its installed 0.13.9 is newer than the project build requirement <0.13). Offscreen Qt test passed; graceful 2.5-second C920 GUI run negotiated 1280x720 MJPG/30 and exited 0. Wheel includes kinetic/gui.py, kinetic/ui/Main.qml, kinetic/frames.py and kinetic/reactions.py. Docs include reproducible tracking/backend commands, GUI run command and hardware acceptance checklist. No physical pointer-feel or motion-to-screen claim. Remote GitHub Actions run 48920582262 for commit 8153b5ff1fcd10f522fd60c86a36a1b3c7d3456d also passed sync, Ruff, Pyright and pytest.",
         "testStrategy": "Run complete lint/type/test/build suite; benchmark on actual supported camera/hardware; clearly report limitations and exact CLI/GUI commands.",
         "status": "done",
         "dependencies": [
@@ -308,9 +308,9 @@
         "id": "16",
         "title": "KIN-016: Commit and safely publish verified increments",
         "description": "Commit verified work incrementally with descriptive messages and push only to new origin. Before each push verify repo owner/visibility and remotes; never force push, discard history or push upstream.",
-        "details": "Initial history push and e337fa0 push completed. Both used gh repo view and remote/main checks immediately before push. Ongoing for remaining tasks.",
+        "details": "Published verified Phase 1 increments to public EmkaczLabs/kinetic main. GUI/shared-stream commit a229cb95288ef01fd9f19607da0cbfffb60e29a1; Qt CI runtime fix b2a4d883ef97ea847d4901b73008c1f5d537daaf; MediaPipe GLES CI fix 8153b5ff1fcd10f522fd60c86a36a1b3c7d3456d. Before every push, confirmed gh owner EmkaczLabs/kinetic, public visibility, default main, origin and upstream URLs, clean worktree, and remote-main fast-forward ancestry. Never pushed upstream or force-pushed. Final Actions run 48920582262 passed all CI checks.",
         "testStrategy": "For each push, confirm gh owner EmkaczLabs/kinetic, public visibility, origin URL, upstream URL, main branch and fast-forward state.",
-        "status": "in-progress",
+        "status": "done",
         "dependencies": [
           "2",
           "3",
@@ -329,14 +329,14 @@
         ],
         "priority": "medium",
         "subtasks": [],
-        "updatedAt": "2026-12-12T01:21:54.873Z"
+        "updatedAt": "2026-12-12T02:41:36.545Z"
       }
     ],
     "metadata": {
       "version": "1.0.0",
-      "lastModified": "2026-12-12T02:36:28.082Z",
+      "lastModified": "2026-12-12T02:41:36.545Z",
       "taskCount": 16,
-      "completedCount": 15,
+      "completedCount": 16,
       "tags": [
         "master"
       ]

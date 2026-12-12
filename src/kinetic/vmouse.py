@@ -50,8 +50,10 @@ class VirtualMouse:
             self.button(btn, False)
 
     def close(self) -> None:
-        self.release_all()
-        self.ui.close()
+        try:
+            self.release_all()
+        finally:
+            self.ui.close()
 
 
 class NullMouse:

@@ -2,6 +2,7 @@ import numpy as np
 from evdev import ecodes as e
 
 from kinetic.gestures import Config, Controller, Pose
+from kinetic.vmouse import VirtualMouse
 
 OPEN = {"index": True, "middle": True, "ring": True, "pinky": True}
 FIST = dict.fromkeys(OPEN, False)
@@ -62,9 +63,52 @@ def test_fist_is_clutch_and_long_fist_toggles():
 def test_pinch_hysteresis_single_click():
     m = FakeMouse()
     ctl = Controller(m, Config())
-    seq = [0.6, 0.3, 0.25, 0.3, 0.35, 0.3, 0.45, 0.6]
+    seq = [0.6, 0.25, 0.25, 0.25, 0.25, 0.3, 0.35, 0.45, 0.6]
     run(ctl, [pose(0.5, 0.5, pi=v) for v in seq])
     assert m.events == [(e.BTN_LEFT, True), (e.BTN_LEFT, False)]
+
+
+def test_single_frame_pinch_does_not_click_and_loss_releases_held_button():
+    m = FakeMouse()
+    ctl = Controller(m, Config())
+    run(ctl, [pose(0.5, 0.5, pi=0.2), pose(0.5, 0.5, pi=0.6)])
+    assert m.events == []
+    run(ctl, [pose(0.5, 0.5, pi=0.2)] * 5, t=1.0)
+    assert m.events == [(e.BTN_LEFT, True)]
+    ctl.lost()
+    assert m.events[-1] == ("release_all",)
+
+
+def test_stationary_pinch_does_not_move_cursor_during_click():
+    m = FakeMouse()
+    ctl = Controller(m, Config())
+    run(ctl, [pose(0.5, 0.5, pi=0.2)] * 8)
+    assert m.events[0] == (e.BTN_LEFT, True)
+    assert m.dx == 0 and m.dy == 0
+
+
+def test_virtual_mouse_close_releases_held_buttons_even_when_closing():
+    class FakeUInput:
+        def __init__(self):
+            self.events = []
+            self.closed = False
+
+        def write(self, event_type, code, value):
+            self.events.append((event_type, code, value))
+
+        def syn(self):
+            pass
+
+        def close(self):
+            self.closed = True
+
+    mouse = VirtualMouse.__new__(VirtualMouse)
+    mouse.ui = FakeUInput()
+    mouse.held = {e.BTN_LEFT, e.BTN_RIGHT}
+    mouse._wheel_acc = 0
+    mouse.close()
+    assert [event[2] for event in mouse.ui.events] == [0, 0]
+    assert mouse.ui.closed
 
 
 def test_two_fingers_scroll_up():

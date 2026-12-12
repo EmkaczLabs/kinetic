@@ -117,29 +117,30 @@
         "id": "9",
         "title": "KIN-009: Refactor gesture recognition with safe lifecycle",
         "description": "Extensible gesture registry with confidence, hysteresis, thresholds, hold/cooldown, start/update/end/trigger, conflict resolution, tracking loss recovery, both hands; implement listed hand gestures/swipes; avoid click jumps and accidental clicks; guarantee key/button release.",
-        "details": "Current state machine supports one hand with open/fist/pinch/two-finger scroll, fist clutch and toggle, pinch hysteresis, settle delay, release_all on lost. Other listed gestures, two-hand support, key actions, generic lifecycle and complete safety coverage remain.",
-        "testStrategy": "Synthetic gesture traces for thresholds, cooldown, conflicts, tracking interruption and transitions; assert no cursor jumps, accidental clicks or held inputs after exception/shutdown.",
-        "status": "in-progress",
+        "details": "Added gesture_engine.py with configurable confidence/hysteresis/hold/cooldown/priority rules and start/update/end/trigger events. Pose classifier recognizes open palm, fist, index/middle pinch, peace, pointing, middle finger and thumbs up/down; per-hand temporal histories detect bounded directional swipes. MediaPipe now requests two hands, retains handedness and the app updates recognition state per hand. Cursor still uses the primary hand; existing mouse controller adds 50 ms pinch hold and 150 ms cooldown while preserving release hysteresis, settle delay and no-motion click test. Tracking loss and shutdown emit gesture end and release held mouse buttons; cleanup attempts all independent closes after an exception. Documentation: docs/gesture-engine.md. Verification: Ruff clean, Pyright 0, 47 tests pass, wheel builds; 6-second C920 CPU LIVE_STREAM dry-run at ~15 FPS, no dropped/unreturned callbacks or pose inference. Keyboard action injection is not implemented yet and its held-key release will be verified with KIN-012.",
+        "testStrategy": "Test confidence classification, configurable thresholds, minimum hold, cooldown, conflicts, independent hands, swipe direction, loss end events, pinch debounce, stationary click/no-jump, release of held mouse buttons on loss/close, two-hand result identity and application lifecycle. Hardware gesture interpretation and physical pointer quality remain manual checks.",
+        "status": "done",
         "dependencies": [
           "8"
         ],
         "priority": "medium",
         "subtasks": [],
-        "updatedAt": "2026-12-12T01:51:10.380Z"
+        "updatedAt": "2026-12-12T01:57:15.516Z"
       },
       {
         "id": "10",
         "title": "KIN-010: Add independently scheduled face and body modules",
         "description": "Add configurable Face Landmarker, blendshapes, head pose, eye/mouth openness, smile/wink/brow, nod/shake, experimental visual laughter and body pose; schedule independently; no emotion inference; microphone laughter remains a future optional local interface.",
-        "details": "Current code only has body pose for presence, desk/couch and couch gestures. Face tracking and independent scheduling are not implemented.",
-        "testStrategy": "Model-free unit tests around scheduling/data contracts plus runtime backend checks; verify face/body do not lower hand rate unnecessarily and descriptions do not claim emotional certainty.",
-        "status": "pending",
+        "details": "Implemented optional local Face Landmarker with landmarks, blendshapes, facial transformation matrix, eye/mouth openness, smile blendshape measurement, wink, eyebrow raise, head pitch/yaw and temporal nod/shake heuristics. Experimental laughter score combines temporal nose motion and expression change with jaw/smile blendshapes; documentation explicitly avoids emotion claims and no microphone path is included. Pose and face execute in a background latest-frame worker with independent rate controls and bounded replace-latest input; pose remains off in forced desk/no-presence unless explicitly otherwise required. Main hand loop remains camera-paced. Verification: fake analyzer scheduler and face signal tests; Ruff clean, Pyright 0, 51 tests pass, wheel builds. Face model downloaded and initialized locally. 8-second combined C920 dry-run: hand/camera ~15 FPS, no dropped frames/unreturned callbacks; hand inference p95 9.4–13.6 ms, pose p95 9.2–12.4 ms, face p95 1.4–1.9 ms, process CPU ~31.5–33.9% of one core. Face/body outputs were not accepted against a human gesture dataset; physical motion-to-screen not measured. See docs/face-tracking.md.",
+        "testStrategy": "Unit-test face signal extraction and temporal nod/shake/laughter heuristic, independent pose/face schedules, replace-latest behavior under slow auxiliary inference, worker shutdown, and forced desk/no-presence pose skip. Runtime dry-run verifies model initialization and hand capture/inference rates; do not make emotion or physical latency claims.",
+        "status": "done",
         "dependencies": [
           "5",
           "9"
         ],
         "priority": "medium",
-        "subtasks": []
+        "subtasks": [],
+        "updatedAt": "2026-12-12T02:03:17.522Z"
       },
       {
         "id": "11",
@@ -252,9 +253,9 @@
     ],
     "metadata": {
       "version": "1.0.0",
-      "lastModified": "2026-12-12T01:51:10.385Z",
+      "lastModified": "2026-12-12T02:03:17.522Z",
       "taskCount": 16,
-      "completedCount": 8,
+      "completedCount": 10,
       "tags": [
         "master"
       ]

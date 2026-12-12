@@ -5,15 +5,19 @@ from __future__ import annotations
 import threading
 import time
 from collections.abc import Callable
-from typing import Any, NamedTuple, Protocol
+from dataclasses import dataclass
+from typing import Any, Protocol
 
 from mediapipe.tasks.python import BaseOptions, vision
 
 
-class HandDetection(NamedTuple):
+@dataclass(frozen=True)
+class HandDetection:
     timestamp_ms: int
     landmarks: list[Any]
     inference_ms: float
+    hands: tuple[tuple[Any, ...], ...] = ()
+    handedness: tuple[str, ...] = ()
 
 
 class HandBackend(Protocol):
@@ -54,7 +58,7 @@ class MediaPipeHandBackend:
                 delegate=BaseOptions.Delegate.GPU if delegate == "gpu" else BaseOptions.Delegate.CPU,
             ),
             running_mode=running_mode,
-            num_hands=1,
+            num_hands=2,
             result_callback=self._on_result if inference_mode == "live" else None,
         )
         factory = tracker_factory or vision.HandLandmarker.create_from_options
@@ -69,11 +73,7 @@ class MediaPipeHandBackend:
             elapsed_ms = (time.monotonic() - started) * 1000
             with self._lock:
                 self._callbacks += 1
-            return HandDetection(
-                timestamp_ms,
-                result.hand_landmarks[0] if result.hand_landmarks else [],
-                elapsed_ms,
-            )
+            return self._detection(result, timestamp_ms, elapsed_ms)
 
         with self._lock:
             self._submitted_at[timestamp_ms] = time.monotonic()
@@ -94,15 +94,27 @@ class MediaPipeHandBackend:
         with self._lock:
             submitted_at = self._submitted_at.pop(timestamp_ms, None)
             latency = (completed_at - submitted_at) * 1000 if submitted_at is not None else 0.0
-            detection = HandDetection(
-                timestamp_ms,
-                result.hand_landmarks[0] if result.hand_landmarks else [],
-                latency,
-            )
+            detection = self._detection(result, timestamp_ms, latency)
             self._callbacks += 1
             if self._latest is not None and self._latest.timestamp_ms > self._last_polled_timestamp:
                 self._replaced_results += 1
             self._latest = detection
+
+    @staticmethod
+    def _detection(result: Any, timestamp_ms: int, inference_ms: float) -> HandDetection:
+        hands = tuple(tuple(hand) for hand in (result.hand_landmarks or ()))
+        identities: list[str] = []
+        for index, categories in enumerate(getattr(result, "handedness", ())):
+            label = getattr(categories[0], "category_name", "") if categories else ""
+            identities.append(label.lower() if label in ("Left", "Right") else f"hand-{index}")
+        identities.extend(f"hand-{index}" for index in range(len(identities), len(hands)))
+        return HandDetection(
+            timestamp_ms,
+            list(hands[0]) if hands else [],
+            inference_ms,
+            hands,
+            tuple(identities[: len(hands)]),
+        )
 
     def poll(self) -> HandDetection | None:
         with self._lock:

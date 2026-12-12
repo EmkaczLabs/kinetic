@@ -15,10 +15,11 @@ from pathlib import Path
 
 import cv2
 import mediapipe as mp
-from mediapipe.tasks.python import BaseOptions, vision
 
+from .auxiliary import AuxiliaryTracker, FaceSignals
 from .camera import LatestFrameCamera, print_camera_modes, print_cameras
 from .couch import Body, CouchConfig, CouchGestures, ModeConfig, ModeSwitch
+from .gesture_engine import GestureRecognizer
 from .gestures import PRESETS, Config, Controller, analyse, apply_preset
 from .media import Desktop
 from .metrics import (
@@ -38,8 +39,9 @@ MODEL_URLS = {
                             "hand_landmarker/float16/latest/hand_landmarker.task",
     "pose_landmarker_lite.task": "https://storage.googleapis.com/mediapipe-models/pose_landmarker/"
                                  "pose_landmarker_lite/float16/latest/pose_landmarker_lite.task",
+    "face_landmarker.task": "https://storage.googleapis.com/mediapipe-models/face_landmarker/"
+                            "face_landmarker/float16/latest/face_landmarker.task",
 }
-DESK_POSE_EVERY = 5   # at the desk the body model only feeds presence and distance, so run it less often
 MODE_COLORS = {"move": (0, 200, 0), "scroll": (255, 160, 0), "clutch": (0, 200, 255), "off": (0, 0, 255),
                "couch": (255, 0, 200), "couch: hand up": (0, 255, 255)}
 
@@ -53,10 +55,15 @@ def model_path(name: str) -> str:
     return str(path)
 
 
-def draw(frame, hand_lms, label: str, pose, body, presence: str, raw_body, person: bool) -> None:
+def draw(
+    frame, hand_lms, label: str, pose, body, presence: str, raw_body, person: bool,
+    face_landmarks=(), face_signals: FaceSignals | None = None,
+) -> None:
     h, w = frame.shape[:2]
     for lm in hand_lms:
         cv2.circle(frame, (int(lm.x * w), int(lm.y * h)), 4, (255, 255, 255), -1)
+    for lm in face_landmarks[::12]:
+        cv2.circle(frame, (int(lm.x * w), int(lm.y * h)), 1, (160, 80, 255), -1)
     if body is not None:
         for i in (11, 12, 13, 14, 15, 16):
             x, y = body.pts[i] * h
@@ -71,6 +78,9 @@ def draw(frame, hand_lms, label: str, pose, body, presence: str, raw_body, perso
         fingers = "".join("1" if v else "0" for v in pose.up.values())
         text = f"pinchI {pose.pinch_index:.2f}  pinchM {pose.pinch_middle:.2f}  up {fingers}"
         cv2.putText(frame, text, (10, 60), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1)
+    if face_signals is not None:
+        text = f"eyes {face_signals.eye_openness:.2f}  mouth {face_signals.mouth_openness:.2f}  smile {face_signals.smile_blendshape:.2f}"
+        cv2.putText(frame, text, (10, 120), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (210, 180, 255), 1)
 
 
 class TimedMouse:
@@ -135,6 +145,12 @@ def main() -> None:
                    metavar=("LEFT", "TOP", "RIGHT", "BOTTOM"),
                    help="normalized hand control bounds (0..1), default: full camera frame")
     p.add_argument("--no-presence", action="store_true", help="do not pause media / lock when you leave")
+    p.add_argument("--face-tracking", action="store_true",
+                   help="enable local face landmarks and blendshape metrics (extra model download)")
+    p.add_argument("--body-fps", type=float, default=6.0,
+                   help="maximum auxiliary body-pose inference rate")
+    p.add_argument("--face-fps", type=float, default=10.0,
+                   help="maximum auxiliary face-tracking inference rate")
     p.add_argument("--preview", action="store_true", help="show camera window with debug overlay")
     p.add_argument("--dry-run", action="store_true", help="detect gestures but send no mouse events or actions")
     p.add_argument("--metrics", action="store_true", help="print live capture and processing metrics")
@@ -184,14 +200,18 @@ def main() -> None:
         delegate=args.hand_delegate,
     )
     need_pose = args.mode != "desk" or not args.no_presence
-    poses = vision.PoseLandmarker.create_from_options(vision.PoseLandmarkerOptions(
-        base_options=BaseOptions(model_asset_path=model_path("pose_landmarker_lite.task")),
-        running_mode=vision.RunningMode.VIDEO, min_pose_detection_confidence=0.7)) if need_pose else None
+    auxiliary = AuxiliaryTracker(
+        pose_model_path=model_path("pose_landmarker_lite.task") if need_pose else None,
+        face_model_path=model_path("face_landmarker.task") if args.face_tracking else None,
+        body_fps=args.body_fps,
+        face_fps=args.face_fps,
+    ) if need_pose or args.face_tracking else None
     cap = LatestFrameCamera(args.camera, args.width, args.height, args.fps,
                             pixel_format=args.pixel_format)
 
     timed_mouse = TimedMouse(mouse)
     ctl = Controller(timed_mouse, cfg, on_toggle=lambda on: desktop.notify(f"Hand mouse {'ON' if on else 'OFF'}"))
+    gesture_recognizer = GestureRecognizer(config=cfg)
     couch = CouchGestures(CouchConfig())
     modes = ModeSwitch("couch" if args.mode == "couch" else "desk", mcfg)
     presence = None if args.no_presence else Presence(desktop, pcfg)
@@ -201,14 +221,20 @@ def main() -> None:
     if args.metrics:
         print(f"Camera settings: {cap.actual_settings}", flush=True)
 
-    raw_body = None
     last_ts = -1
     last_hand = -1e9
-    frame_no = 0
     sequence = 0
-    scale = None
+    body: Body | None = None
+    raw_body: Body | None = None
+    scale: float | None = None
+    last_face_landmarks = ()
+    last_face_signals: FaceSignals | None = None
+    last_auxiliary_sequence = -1
+    last_pose_timestamp = -1
+    last_face_timestamp = -1
     infer_latencies: list[float] = []
     pose_latencies: list[float] = []
+    face_latencies: list[float] = []
     processing_latencies: list[float] = []
     frame_queue_ages: list[float] = []
     input_latencies: list[float] = []
@@ -218,6 +244,7 @@ def main() -> None:
     last_hand_pose = None
     last_label = "none"
     tracking_lost = False
+    known_hand_ids: set[str] = set()
     metrics_at = time.monotonic()
     inference_window = 0
     cpu_ticks = process_cpu_ticks()
@@ -241,25 +268,36 @@ def main() -> None:
             frame_queue_ages.append(queue_age * 1000)
             ts = max(int(t * 1000), last_ts + 1)
             last_ts = ts
-            frame_no += 1
             image = mp.Image(image_format=mp.ImageFormat.SRGB, data=cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+            pose_updated = False
+            if auxiliary is not None:
+                auxiliary.submit(frame, sequence, ts)
+                snapshot = auxiliary.poll()
+                if snapshot is not None and snapshot.sequence > last_auxiliary_sequence:
+                    last_auxiliary_sequence = snapshot.sequence
+                    if snapshot.pose_timestamp_ms > last_pose_timestamp:
+                        last_pose_timestamp = snapshot.pose_timestamp_ms
+                        pose_updated = True
+                        pose_latencies.append(snapshot.pose_inference_ms)
+                        raw_body = None
+                        if snapshot.pose_landmarks:
+                            raw_body = Body.from_landmarks(snapshot.pose_landmarks, w / h)
+                            body = raw_body if raw_body.is_person(mcfg) else None
+                        else:
+                            body = None
+                        scale = body.scale if body is not None else None
+                    if snapshot.face_timestamp_ms > last_face_timestamp:
+                        last_face_timestamp = snapshot.face_timestamp_ms
+                        face_latencies.append(snapshot.face_inference_ms)
+                        last_face_landmarks = snapshot.face_landmarks or ()
+                        last_face_signals = snapshot.face_signals
+                if last_pose_timestamp >= 0 and ts - last_pose_timestamp > 1000:
+                    body = raw_body = None
+                    scale = None
 
-            body = None
-            run_pose = poses is not None and (modes.mode == "couch" or frame_no % DESK_POSE_EVERY == 0)
             detection: HandDetection | None = None
             if modes.mode == "desk":
                 detection = hand_backend.submit(image, ts)
-
-            if run_pose and poses is not None:
-                pose_start = time.monotonic()
-                res = poses.detect_for_video(image, ts)
-                pose_latencies.append((time.monotonic() - pose_start) * 1000)
-                raw_body = None
-                if res.pose_landmarks:
-                    body = raw_body = Body.from_landmarks(res.pose_landmarks[0], w / h)
-                    if not body.is_person(mcfg):
-                        body = None
-                scale = body.scale if body is not None else None
 
             if modes.mode == "desk":
                 if args.inference_mode == "live":
@@ -271,6 +309,24 @@ def main() -> None:
                     inference_window += 1
                     last_hand_landmarks = detection.landmarks
                     last_hand_pose = None
+                    observed_ids: set[str] = set()
+                    gesture_triggers: list[str] = []
+                    for hand_index, hand_landmarks in enumerate(detection.hands or (tuple(detection.landmarks),)):
+                        if not hand_landmarks:
+                            continue
+                        hand_id = detection.handedness[hand_index] if hand_index < len(detection.handedness) else f"hand-{hand_index}"
+                        observed_ids.add(hand_id)
+                        hand_pose = analyse(hand_landmarks, w / h, cfg)
+                        gesture_events = gesture_recognizer.update(hand_id, hand_pose, last_hand_result_at)
+                        gesture_triggers.extend(
+                            f"{event.hand_id}:{event.gesture}"
+                            for event in gesture_events if event.kind == "trigger"
+                        )
+                    for missing_id in known_hand_ids - observed_ids:
+                        gesture_recognizer.lose_hand(missing_id, last_hand_result_at)
+                    known_hand_ids = observed_ids
+                    if args.metrics and gesture_triggers:
+                        print(f"gesture_trigger={' '.join(gesture_triggers)}", flush=True)
                     if detection.landmarks:
                         last_hand_pose = analyse(detection.landmarks, w / h, cfg)
                         last_label = ctl.update(last_hand_pose, last_hand_result_at)
@@ -278,6 +334,8 @@ def main() -> None:
                         tracking_lost = False
                     else:
                         ctl.lost()
+                        gesture_recognizer.lose_all(last_hand_result_at)
+                        known_hand_ids.clear()
                         last_label = "off" if not ctl.enabled else "none"
                         tracking_lost = True
                 elif (
@@ -286,6 +344,8 @@ def main() -> None:
                     and t - last_hand_result_at > 0.25
                 ):
                     ctl.lost()
+                    gesture_recognizer.lose_all(t)
+                    known_hand_ids.clear()
                     last_label = "off" if not ctl.enabled else "none"
                     tracking_lost = True
                 hand_lms = last_hand_landmarks
@@ -293,30 +353,35 @@ def main() -> None:
                 label = last_label
             else:
                 label = "couch"
-                raised = body.raised_wrist() if body is not None else None
-                if body is not None and raised is not None and scale:
-                    high = body.hand_high(raised[0])
-                    if high:
-                        label = "couch: hand up"
-                    action = couch.update(body.pts[raised[0]], scale, high, t)
-                else:
-                    action = couch.update(None, 0.0, False, t)
+                action = None
+                if pose_updated:
+                    raised = body.raised_wrist() if body is not None else None
+                    if body is not None and raised is not None and scale:
+                        high = body.hand_high(raised[0])
+                        if high:
+                            label = "couch: hand up"
+                        action = couch.update(body.pts[raised[0]], scale, high, t)
+                    else:
+                        action = couch.update(None, 0.0, False, t)
                 if action == "play_pause":
                     desktop.play_pause()
                 elif action in ("seek+", "seek-"):
                     desktop.seek(couch.cfg.seek_seconds * (1 if action == "seek+" else -1))
 
-            if run_pose:
+            if need_pose:
                 if presence is not None:
                     presence.update(body is not None or t - last_hand < 1.0, t)
-                if args.mode == "auto" and modes.update(scale, t):
+                if args.mode == "auto" and pose_updated and modes.update(scale, t):
                     ctl.lost()
+                    gesture_recognizer.lose_all(t)
+                    known_hand_ids.clear()
                     couch.reset()
                     desktop.notify(f"Mode: {modes.mode}")
 
             if args.preview:
                 draw(frame, hand_lms, label, pose, body,
-                     presence.state if presence else "off", raw_body, scale is not None)
+                     presence.state if presence else "off", raw_body, scale is not None,
+                     last_face_landmarks, last_face_signals)
                 cv2.imshow("Kinetic", frame)
                 if cv2.waitKey(1) & 0xFF in (27, ord("q")):
                     break
@@ -334,6 +399,8 @@ def main() -> None:
                 process_cpu_pct = process_cpu_percent(cpu_ticks, current_cpu_ticks, elapsed)
                 cpu_ticks = current_cpu_ticks
                 gpu_pct = gpu_sampler.utilization_percent if gpu_sampler else None
+                if auxiliary is not None and auxiliary.error:
+                    print(auxiliary.error, flush=True)
                 cpu_text = f"{process_cpu_pct:.1f}" if process_cpu_pct is not None else "unavailable"
                 gpu_text = f"{gpu_pct:.0f}" if gpu_pct is not None else "unavailable"
                 input_metric = "read_to_mouse_call_ms_p95" if args.dry_run else "read_to_uinput_ms_p95"
@@ -346,6 +413,7 @@ def main() -> None:
                     f"hand_inference_ms p50/p95/p99="
                     f"{percentile(infer_latencies, .50):.1f}/{percentile(infer_latencies, .95):.1f}/{percentile(infer_latencies, .99):.1f} "
                     f"pose_inference_ms_p95={percentile(pose_latencies, .95):.1f} "
+                    f"face_inference_ms_p95={percentile(face_latencies, .95):.1f} "
                     f"processing_ms p50/p95/p99="
                     f"{percentile(processing_latencies, .50):.1f}/{percentile(processing_latencies, .95):.1f}/{percentile(processing_latencies, .99):.1f} "
                     f"{input_metric}={percentile(input_latencies, .95):.1f} "
@@ -359,6 +427,7 @@ def main() -> None:
                 inference_window = 0
                 infer_latencies.clear()
                 pose_latencies.clear()
+                face_latencies.clear()
                 processing_latencies.clear()
                 frame_queue_ages.clear()
                 input_latencies.clear()
@@ -367,13 +436,23 @@ def main() -> None:
     finally:
         previous_sigint = signal.signal(signal.SIGINT, signal.SIG_IGN)
         try:
+            cleanup_steps = []
             if gpu_sampler is not None:
-                gpu_sampler.close()
-            mouse.close()
-            cap.close()
-            hand_backend.close()
-            if poses is not None:
-                poses.close()
-            cv2.destroyAllWindows()
+                cleanup_steps.append(gpu_sampler.close)
+            cleanup_steps.extend((
+                lambda: gesture_recognizer.lose_all(time.monotonic()),
+                ctl.lost,
+                mouse.close,
+                cap.close,
+                hand_backend.close,
+            ))
+            if auxiliary is not None:
+                cleanup_steps.append(auxiliary.close)
+            cleanup_steps.append(cv2.destroyAllWindows)
+            for cleanup in cleanup_steps:
+                try:
+                    cleanup()
+                except Exception as exc:  # noqa: BLE001 - attempt every independent shutdown action
+                    print(f"Cleanup error: {exc}", flush=True)
         finally:
             signal.signal(signal.SIGINT, previous_sigint)

@@ -38,6 +38,8 @@ class Config:
     scroll_speed: float = 2400.0  # hi-res wheel units per frame height
     pinch_on: float = 0.28        # pinch distance / hand size to press
     pinch_off: float = 0.40       # ... to release (hysteresis)
+    pinch_hold: float = 0.05      # minimum stable pinch time before pressing
+    pinch_cooldown: float = 0.15  # minimum time between pinch activations
     extend_ratio: float = 1.15    # finger counts as up when tip is this much farther from wrist than pip
     settle: float = 0.12          # seconds without movement after a button change (no click jitter)
     hold_toggle: float = 2.0      # fist hold time to toggle control
@@ -139,6 +141,9 @@ class Controller:
         self.scroll_rem = 0.0
         self.left = self.right = False
         self.settle_until = 0.0
+        self.pinch_candidate: int | None = None
+        self.pinch_candidate_since = 0.0
+        self.pinch_cooldown_until = 0.0
         self.fist_since: float | None = None
         self.toggled_this_fist = False
 
@@ -159,6 +164,7 @@ class Controller:
         self.left = self.right = False
         self.mode = "none"
         self.fist_since = None
+        self.pinch_candidate = None
         self._reanchor()
 
     def update(self, pose: Pose, t: float) -> str:
@@ -186,27 +192,39 @@ class Controller:
             if self.left or self.right:
                 self.mouse.release_all()
                 self.left = self.right = False
+            self.pinch_candidate = None
             self.mode = "clutch"
             self._reanchor()
             return self.mode
 
-        # buttons, with hysteresis; never hold both
-        if not self.right:
-            pi = pose.pinch_index
-            if not self.left and pi < cfg.pinch_on:
-                self.left = True
-                self._set_button(e.BTN_LEFT, True, t)
-            elif self.left and pi > cfg.pinch_off:
+        # Pinch presses require a stable hold; release retains distance hysteresis.
+        candidate = None
+        if self.left:
+            if pose.pinch_index > cfg.pinch_off:
                 self.left = False
                 self._set_button(e.BTN_LEFT, False, t)
-        if not self.left:
-            pm = pose.pinch_middle
-            if not self.right and pm < cfg.pinch_on:
-                self.right = True
-                self._set_button(e.BTN_RIGHT, True, t)
-            elif self.right and pm > cfg.pinch_off:
+                self.pinch_cooldown_until = t + cfg.pinch_cooldown
+        elif self.right:
+            if pose.pinch_middle > cfg.pinch_off:
                 self.right = False
                 self._set_button(e.BTN_RIGHT, False, t)
+                self.pinch_cooldown_until = t + cfg.pinch_cooldown
+        elif t >= self.pinch_cooldown_until:
+            if pose.pinch_index < cfg.pinch_on:
+                candidate = e.BTN_LEFT
+            elif pose.pinch_middle < cfg.pinch_on:
+                candidate = e.BTN_RIGHT
+            if candidate != self.pinch_candidate:
+                self.pinch_candidate = candidate
+                self.pinch_candidate_since = t
+            if candidate is not None and t - self.pinch_candidate_since + 1e-9 >= cfg.pinch_hold:
+                self.mouse.button(candidate, True)
+                self.left = candidate == e.BTN_LEFT
+                self.right = candidate == e.BTN_RIGHT
+                self.settle_until = t + cfg.settle
+                self.pinch_candidate = None
+        else:
+            self.pinch_candidate = None
 
         mode = "scroll" if pose.two_fingers and not (self.left or self.right) else "move"
         if mode != self.mode:

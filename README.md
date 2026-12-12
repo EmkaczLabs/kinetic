@@ -15,6 +15,11 @@ Current releases provide webcam gesture tracking and desktop control. The
 native GUI and reactive virtual-camera output are planned work and are not
 available yet.
 
+Optional face tracking runs locally with MediaPipe and reports landmarks,
+blendshape measurements, head pose and simple temporal gesture heuristics. It
+does not infer emotion. Experimental visual-laughter scoring is only a local
+heuristic and has not been validated; no microphone input is used.
+
 ## Why this one
 
 Most webcam gesture projects move the mouse with `pyautogui` or `xdotool`.
@@ -112,6 +117,7 @@ The first start downloads the MediaPipe models (~14 MB) to `models/`.
 | `uv run kinetic --no-presence` | Do not pause media or lock when you leave |
 | `uv run kinetic --mode desk --no-presence --metrics` | Print capture, inference and processing metrics |
 | `uv run kinetic --list-camera-modes` | Show supported V4L2 formats, sizes and rates |
+| `uv run kinetic --face-tracking` | Enable local face landmarks and blendshape metrics |
 
 For benchmarking, compare `--inference-mode video` and `--inference-mode live`
 with `--hand-delegate cpu`. The GPU delegate requires a working EGL/OpenGL
@@ -220,6 +226,10 @@ webcam ─► MediaPipe Hand Landmarker ─► gesture state machine ─► /dev
 | `src/kinetic/vmouse.py` | Virtual mouse on `/dev/uinput` |
 | `src/kinetic/filters.py` | One Euro filter |
 | `src/kinetic/camera.py` | Finding and opening webcams |
+| `src/kinetic/tracking.py` | Bounded MediaPipe hand-tracking backend |
+| `src/kinetic/gesture_engine.py` | Per-hand gesture events and conflict resolution |
+| `docs/gesture-engine.md` | Gesture lifecycle and current action limits |
+| `src/kinetic/metrics.py` | Latency, process CPU and GPU device metrics |
 | `src/kinetic/media.py` | `playerctl`, `loginctl`, notifications |
 
 ## Tests

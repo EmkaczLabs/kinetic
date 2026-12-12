@@ -72,3 +72,29 @@ def test_live_stream_keeps_only_the_newest_unconsumed_result():
     finally:
         backend.close()
     assert tracker is not None and tracker.closed
+
+
+def test_backend_preserves_both_hands_and_handedness():
+    class TwoHandTracker(SyncTracker):
+        def detect_for_video(self, _image, timestamp):
+            return SimpleNamespace(
+                hand_landmarks=[[timestamp, "left"], [timestamp, "right"]],
+                handedness=[
+                    [SimpleNamespace(category_name="Left")],
+                    [SimpleNamespace(category_name="Right")],
+                ],
+            )
+
+    def factory(options):
+        assert options.num_hands == 2
+        return TwoHandTracker()
+
+    backend = MediaPipeHandBackend("model.task", tracker_factory=factory)
+    try:
+        detection = backend.submit(object(), 100)
+        assert detection is not None
+        assert detection.landmarks == [100, "left"]
+        assert detection.hands == ((100, "left"), (100, "right"))
+        assert detection.handedness == ("left", "right")
+    finally:
+        backend.close()

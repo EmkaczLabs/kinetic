@@ -131,7 +131,7 @@
         "id": "10",
         "title": "KIN-010: Add independently scheduled face and body modules",
         "description": "Add configurable Face Landmarker, blendshapes, head pose, eye/mouth openness, smile/wink/brow, nod/shake, experimental visual laughter and body pose; schedule independently; no emotion inference; microphone laughter remains a future optional local interface.",
-        "details": "Implemented optional local Face Landmarker with landmarks, blendshapes, facial transformation matrix, eye/mouth openness, smile blendshape measurement, wink, eyebrow raise, head pitch/yaw and temporal nod/shake heuristics. Experimental laughter score combines temporal nose motion and expression change with jaw/smile blendshapes; documentation explicitly avoids emotion claims and no microphone path is included. Pose and face execute in a background latest-frame worker with independent rate controls and bounded replace-latest input; pose remains off in forced desk/no-presence unless explicitly otherwise required. Main hand loop remains camera-paced. Verification: fake analyzer scheduler and face signal tests; Ruff clean, Pyright 0, 51 tests pass, wheel builds. Face model downloaded and initialized locally. 8-second combined C920 dry-run: hand/camera ~15 FPS, no dropped frames/unreturned callbacks; hand inference p95 9.4–13.6 ms, pose p95 9.2–12.4 ms, face p95 1.4–1.9 ms, process CPU ~31.5–33.9% of one core. Face/body outputs were not accepted against a human gesture dataset; physical motion-to-screen not measured. See docs/face-tracking.md.",
+        "details": "Implemented optional local Face Landmarker with landmarks, blendshapes, facial transformation matrix, eye/mouth openness, smile blendshape measurement, wink, eyebrow raise, head pitch/yaw and temporal nod/shake heuristics. Experimental laughter score combines temporal nose motion and expression change with jaw/smile blendshapes; documentation explicitly avoids emotion claims and no microphone path is included. Pose and face execute in a background latest-frame worker with independent rate controls and bounded replace-latest input; pose remains off in forced desk/no-presence unless explicitly otherwise required. Main hand loop remains camera-paced. Verification: fake analyzer scheduler and face signal tests; Ruff clean, Pyright 0, 51 tests pass, wheel builds. Face model downloaded and initialized locally. 8-second combined C920 dry-run: hand/camera ~15 FPS, no dropped frames/unreturned callbacks; hand inference p95 9.4\u201313.6 ms, pose p95 9.2\u201312.4 ms, face p95 1.4\u20131.9 ms, process CPU ~31.5\u201333.9% of one core. Face/body outputs were not accepted against a human gesture dataset; physical motion-to-screen not measured. See docs/face-tracking.md.",
         "testStrategy": "Unit-test face signal extraction and temporal nod/shake/laughter heuristic, independent pose/face schedules, replace-latest behavior under slow auxiliary inference, worker shutdown, and forced desk/no-presence pose skip. Runtime dry-run verifies model initialization and hand capture/inference rates; do not make emotion or physical latency claims.",
         "status": "done",
         "dependencies": [
@@ -176,9 +176,9 @@
         "id": "13",
         "title": "KIN-013: Implement native PySide6/Qt Quick GUI and profiles",
         "description": "After tracking is verified, create graphite/violet KDE-native GUI, tray and Overview, Tracking Lab, Performance Lab, Gestures, Profiles (Desktop/Gaming/Media/Discord/Custom), Settings. Inference/camera never block GUI; Discord mode has desktop control off by default.",
-        "details": "No GUI dependency or GUI code exists; `--gui` is not implemented. Do not start until tracking foundation is verified.",
+        "details": "Implemented native PySide6/Qt Quick GUI with six screens, tray, camera preview, worker-thread tracking, profile-safe input, CPU/GPU and smoothing controls, body/face settings and negotiated camera reporting. Desktop input starts disabled. Verified by offscreen QML test and graceful C920 launch at 1280x720 MJPG/30; full suite has 71 passing tests, Ruff/Pyright clean, wheel builds with Main.qml included. Manual pointer-feel and physical hand-to-screen acceptance remain outstanding.",
         "testStrategy": "GUI smoke test and thread responsiveness under inference; verify new GUI starts with input disabled and profile isolation.",
-        "status": "pending",
+        "status": "done",
         "dependencies": [
           "5",
           "7",
@@ -186,29 +186,107 @@
           "12"
         ],
         "priority": "medium",
-        "subtasks": []
+        "subtasks": [
+          {
+            "id": 1,
+            "title": "Build Qt GUI runtime and safe tracking worker",
+            "description": "Add PySide6/Qt Quick dependency, --gui dispatch, and a responsive GUI-owned worker with shared camera, latest-frame inference, and desktop input disabled by default.",
+            "details": "Verify worker thread isolation, profile-safe input toggles, and camera/hand metrics.",
+            "status": "done",
+            "dependencies": [],
+            "parentTaskId": 13,
+            "updatedAt": "2026-12-12T02:28:35.617Z",
+            "parentId": "undefined"
+          },
+          {
+            "id": 2,
+            "title": "Implement Overview and Tracking Lab screens",
+            "description": "Create graphite/violet Qt Quick screens with shared camera preview, hand/face/body landmarks, mode/profile, tracking controls and desktop control toggle.",
+            "details": "Preview must reuse a single camera session and remain responsive under inference.",
+            "status": "done",
+            "dependencies": [
+              "13.1"
+            ],
+            "parentTaskId": 13,
+            "parentId": "undefined",
+            "updatedAt": "2026-12-12T02:28:35.620Z"
+          },
+          {
+            "id": 3,
+            "title": "Implement Performance, Gestures, Profiles and Settings screens",
+            "description": "Add latency graphs/backend/filter controls, gesture history/bindings, built-in profiles, camera/settings controls, and system tray integration.",
+            "details": "Discord profile must keep desktop input off; profile selection persists in XDG config.",
+            "status": "done",
+            "dependencies": [
+              "13.2"
+            ],
+            "parentTaskId": 13,
+            "parentId": "undefined",
+            "updatedAt": "2026-12-12T02:28:35.621Z"
+          },
+          {
+            "id": 4,
+            "title": "Verify and document GUI operation",
+            "description": "Add offscreen GUI tests/smoke checks and document launch, permissions, safe input, and hardware acceptance.",
+            "details": "Run Qt offscreen smoke test and existing full lint/type/test/build suite; report hardware limits. Verification evidence: QT_QPA_PLATFORM=offscreen tests/test_gui.py passed; graceful 2.5s offscreen launch on Logitech C920 negotiated 1280x720 MJPG/30 with MediaPipe CPU initialization and clean exit 0. Ruff clean, Pyright 0 errors, full suite 71 passed, uv build succeeded; wheel includes QML. Hardware cursor-feel acceptance remains manual.",
+            "status": "done",
+            "dependencies": [
+              "13.3"
+            ],
+            "parentTaskId": 13,
+            "parentId": "undefined",
+            "updatedAt": "2026-12-12T02:34:07.363Z"
+          }
+        ],
+        "updatedAt": "2026-12-12T02:34:07.363Z"
       },
       {
         "id": "14",
         "title": "KIN-014: Prepare shared-stream reaction and virtual-camera architecture",
         "description": "Define compositor and overlays for transparent PNG/GIF/video, face anchors, zoom, gesture triggers, optional sound and v4l2loopback output; consume shared physical stream; do not claim unfinished output is implemented.",
-        "details": "No compositor, reaction engine or virtual-camera output exists. Architecture interfaces only after shared frame distribution is established.",
+        "details": "Added a bounded latest-only FrameStream with independent subscriptions and routed CLI camera frames through it. Added ReactionInput, gesture rule, PNG/GIF/video asset, face-anchor, zoom, optional sound, compositor and virtual-camera sink contracts. Docs explicitly state that media composition, sound playback and v4l2loopback output remain unimplemented. Tests prove consumers share immutable frames without opening a camera. Ruff/Pyright clean; full suite 71 passed; build succeeded.",
         "testStrategy": "Contract/unit tests prove reactions consume shared frames without reopening physical webcam; docs clearly label future functionality.",
-        "status": "pending",
+        "status": "done",
         "dependencies": [
           "5",
           "11"
         ],
         "priority": "medium",
-        "subtasks": []
+        "subtasks": [
+          {
+            "id": 2,
+            "title": "Define frame stream and consumer contracts",
+            "description": "Define a bounded shared-frame distribution interface and tests that consumers receive the same captured frame without opening the physical camera.",
+            "details": "Use immutable frame snapshots, latest-only semantics, and explicit subscriber lifecycle. No separate webcam capture in reaction contracts. Verification evidence: FrameStream publishes the same immutable CapturedFrame to independent latest-only subscriptions, counts replaced frames, closes subscribers, and rejects non-monotonic sequences. Tests monkeypatch camera.open_camera to fail and prove frame consumers do not open a webcam; CLI processing loop is routed through FrameStream. Covered by the 71-test suite.",
+            "status": "done",
+            "dependencies": [],
+            "parentTaskId": 14,
+            "parentId": "undefined",
+            "updatedAt": "2026-12-12T02:34:07.464Z"
+          },
+          {
+            "id": 3,
+            "title": "Specify reaction and virtual-camera interfaces",
+            "description": "Define reaction assets/rules, face anchors, zoom, optional sound, compositor and v4l2loopback sink interfaces without claiming output works.",
+            "details": "Document PNG/GIF/video, gesture-trigger inputs, shared frame flow, optional sound and output requirements. Verification evidence: kinetic.reactions defines PNG/GIF/video asset kinds, gesture rules, face anchors, bounded zoom, optional sound, compositor, sound-output, reaction-consumer and virtual-camera sink protocols. docs/reactions-architecture.md explicitly says media decoding/composition/sound/v4l2loopback output are not implemented. Contract test passes.",
+            "status": "done",
+            "dependencies": [
+              "14.2"
+            ],
+            "parentTaskId": 14,
+            "parentId": "undefined",
+            "updatedAt": "2026-12-12T02:36:28.070Z"
+          }
+        ],
+        "updatedAt": "2026-12-12T02:36:28.070Z"
       },
       {
         "id": "15",
         "title": "KIN-015: Finish automated verification and delivery docs",
         "description": "Cover frame buffers/timestamps/filter/prediction/subpixels/gesture hysteresis/click safety/buttons/profiles/workers/camera recovery; synthetic jitter, movement, pinch and interruption sequences; provide benchmark commands, hardware checklist and final report.",
-        "details": "Current suite has 14 tests, including one latest-buffer test, original gesture/presence tests. Most required deterministic tests and acceptance checklist are outstanding.",
+        "details": "Final verification: uv run ruff check . passed; uv run pyright reported 0 errors; uv run pytest -q passed 71 tests; uv build produced source and wheel distributions (uv reports its installed 0.13.9 is newer than the project build requirement <0.13). Offscreen Qt test passed; graceful 2.5-second C920 GUI run negotiated 1280x720 MJPG/30 and exited 0. Wheel includes kinetic/gui.py, kinetic/ui/Main.qml, kinetic/frames.py and kinetic/reactions.py. Docs include reproducible tracking/backend commands, GUI run command and hardware acceptance checklist. No physical pointer-feel or motion-to-screen claim.",
         "testStrategy": "Run complete lint/type/test/build suite; benchmark on actual supported camera/hardware; clearly report limitations and exact CLI/GUI commands.",
-        "status": "pending",
+        "status": "done",
         "dependencies": [
           "4",
           "5",
@@ -223,7 +301,8 @@
           "14"
         ],
         "priority": "medium",
-        "subtasks": []
+        "subtasks": [],
+        "updatedAt": "2026-12-12T02:36:28.082Z"
       },
       {
         "id": "16",
@@ -255,9 +334,9 @@
     ],
     "metadata": {
       "version": "1.0.0",
-      "lastModified": "2026-12-12T02:15:31.128Z",
+      "lastModified": "2026-12-12T02:36:28.082Z",
       "taskCount": 16,
-      "completedCount": 12,
+      "completedCount": 15,
       "tags": [
         "master"
       ]

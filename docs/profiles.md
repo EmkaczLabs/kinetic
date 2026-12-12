@@ -28,5 +28,6 @@ it.
 
 Hand, body, face, reaction, and virtual-camera module switches are separate
 settings in the profile schema. This Phase 1 build implements hand, body and
-optional face tracking. Reaction compositor and virtual-camera switches are
-configuration contracts only until the next phase.
+optional face tracking. The shared frame stream and reaction/virtual-camera
+contracts are documented in [reactions-architecture.md](reactions-architecture.md);
+the compositor and output switches remain unimplemented until the next phase.

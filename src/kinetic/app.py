@@ -22,6 +22,7 @@ from .camera import LatestFrameCamera, print_camera_modes, print_cameras
 from .couch import Body, CouchConfig, CouchGestures, ModeConfig, ModeSwitch
 from .emergency import EmergencyStopServer, request_emergency_stop
 from .events import EventBus
+from .frames import FrameStream
 from .gesture_engine import GestureEvent, GestureRecognizer
 from .gestures import PRESETS, Config, Controller, analyse, apply_preset
 from .keyboard import VirtualKeyboard
@@ -160,6 +161,7 @@ def main() -> None:
     p.add_argument("--profile", default=None, help="select a saved profile (Desktop, Gaming, Media, Discord, Custom)")
     p.add_argument("--list-profiles", action="store_true", help="list saved profiles and their module settings")
     p.add_argument("--stop", action="store_true", help="request emergency stop of the active Kinetic session")
+    p.add_argument("--gui", action="store_true", help="open the Kinetic desktop application")
     p.add_argument("--enable-desktop-control", action="store_true", default=None,
                    help="enable uinput control when the selected profile disables it")
     p.add_argument("--body-fps", type=float, default=6.0,
@@ -182,6 +184,10 @@ def main() -> None:
         else:
             print("No active Kinetic session accepted the emergency stop.", flush=True)
         return
+    if args.gui:
+        from .gui import launch
+
+        raise SystemExit(launch(args))
     if args.list_cameras:
         print_cameras()
         return
@@ -288,6 +294,10 @@ def main() -> None:
         cap = LatestFrameCamera(args.camera, args.width, args.height, args.fps,
                                 pixel_format=args.pixel_format)
         shutdown.register("camera", cap.close)
+        frame_stream = FrameStream()
+        shutdown.register("shared frame stream", frame_stream.close)
+        frame_subscription = frame_stream.subscribe()
+        shutdown.register("application frame subscription", frame_subscription.close)
     except Exception:
         for error in shutdown.close():
             print(f"Cleanup error: {error}", flush=True)
@@ -391,6 +401,8 @@ def main() -> None:
                 if args.metrics:
                     print(f"Waiting for camera recovery: {cap.stats['error'] or 'no frame yet'}", flush=True)
                 continue
+            frame_stream.publish(captured)
+            captured = frame_subscription.read(timeout=0.0)
             sequence = captured.sequence
             frame = captured.image
             captured_at = captured.captured_at

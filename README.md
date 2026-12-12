@@ -8,12 +8,12 @@ Move the cursor with your palm, click with a pinch, scroll with two fingers.
 Walk away and your video pauses; come back and it plays again. Sit back on the
 couch and raise a hand to pause the movie.
 
-No special hardware: any webcam works. Everything runs locally on the CPU with
-Google's MediaPipe models.
+No special hardware: any webcam works. The default uses local CPU inference
+with Google's MediaPipe models; experimental GPU inference is optional.
 
-Current releases provide webcam gesture tracking and desktop control. The
-native GUI and reactive virtual-camera output are planned work and are not
-available yet.
+The Qt Quick desktop app includes live tracking, performance, gesture,
+profile and settings screens. Reactive virtual-camera output remains planned
+work and is not available yet.
 
 Optional face tracking runs locally with MediaPipe and reports landmarks,
 blendshape measurements, head pose and simple temporal gesture heuristics. It
@@ -111,6 +111,7 @@ The first start downloads the MediaPipe models (~14 MB) to `models/`.
 | Command | What it does |
 |---|---|
 | `uv run kinetic` | Run without a window |
+| `uv run kinetic --gui` | Open the desktop app (desktop input starts disabled) |
 | `uv run kinetic --preview` | Show the camera with a debug overlay |
 | `uv run kinetic --dry-run --preview` | Detect only: no mouse events, no media actions |
 | `uv run kinetic --mode desk` | Force a mode: `auto` (default), `desk` or `couch` |
@@ -134,6 +135,12 @@ The legacy `uv run wayhand ...` command remains available for compatibility.
 Profiles are stored in `~/.config/kinetic/config.json` (or
 `$XDG_CONFIG_HOME/kinetic/config.json`). Cursor tuning can be overridden on the
 command line. See [profile settings](docs/profiles.md).
+
+See the [desktop GUI guide](docs/gui.md) for screen details, worker behavior,
+safe input setup and the hardware acceptance checklist.
+The shared frame, reaction and virtual-camera contracts are described in the
+[next-phase architecture note](docs/reactions-architecture.md); reaction
+overlays and virtual-camera output are still unimplemented.
 
 Desktop and keyboard input safety, authorized actions, dry-run behavior, and
 the emergency stop are described in [desktop-control.md](docs/desktop-control.md).

@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install Qt offscreen runtime
-        run: sudo apt-get update && sudo apt-get install -y libegl1
+        run: sudo apt-get update && sudo apt-get install -y libegl1 libgles2
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true

@@ -114,7 +114,19 @@ seconds had a startup p99 peak of 153.9 ms. Telemetry is in
 `/tmp/kinetic-sustain-2m-final.csv`. The prior run reproduced an unbounded Qt
 queued-frame backlog (RSS exceeded 5 GiB); current raw, processed and tracking
 input frames use one-slot mailboxes, and inactive preview pages no longer reload
-or repaint images. The separate 15-minute run is still required.
+or repaint images.
+
+The 15-minute KDE Plasma Wayland run completed with the C920, Combined profile,
+hands/body/face/reaction modules, and preview enabled. Across 901 one-second
+samples, capture/tracking averaged 15.03 FPS (14.98–15.10 / 14.83–15.35), the
+compositor held 30 FPS, event-loop p95 was 0.47–0.63 ms and p99 0.73–0.91 ms
+after the first ten seconds, preview-age p95 was 13.0–16.3 ms, RSS was
+609.6–623.3 MiB, VRAM 731–795 MiB, CPU 43.0–47.0% of one logical core, GPU
+utilization 13–39%, and command/event/asset queues remained at zero. The first
+three seconds included a startup event-loop p99 spike to 128.4 ms. Full telemetry
+is `/tmp/kinetic-sustain-15m-final.csv`. The v4l2loopback device was not active,
+so these measurements cover tracking, preview and compositor cadence, not real
+virtual-camera output.
 
 ## Still-open acceptance
 
@@ -125,8 +137,9 @@ or repaint images. The separate 15-minute run is still required.
 - Test OBS Studio, Discord desktop, and a Chromium browser camera consumer.
 - Manually verify drag/resize editor behavior and typography/spacing on the
   user's full desktop layout after the screenshot-based visual refinement.
-- Run the sustained 15-minute session with preview and all tracking modules,
-  recording RAM, VRAM, CPU/GPU, queue depth, frame age and latency drift.
+- Repeat the sustained run with v4l2loopback output enabled and measure device
+  delivery and latency drift; the tracking/preview/reaction 15-minute run above
+  completed without a virtual-camera device.
 - Exercise the portal shortcut and microphone capture while Discord is using
   audio; record whether the portal grants the shortcut and PipeWire shares the
   microphone without exclusive access.

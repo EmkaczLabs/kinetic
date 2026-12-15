@@ -105,6 +105,17 @@ event-loop delay, preview age, CPU/GPU, RAM/VRAM, inference and virtual-camera
 output. The Combined profile runs hands, body, face, reaction and virtual-camera
 modules while keeping desktop input disabled until the user explicitly enables it.
 
+A live two-minute KDE Wayland Combined-profile retest after the latest-frame
+mailbox and hidden-preview fixes measured, after the first ten seconds of startup:
+capture 14.98–15.04 FPS, tracking 14.84–15.22 FPS, compositor 30 FPS, Qt event
+loop p95 0.49–0.60 ms and p99 0.76–0.86 ms, preview-age p95 13.0–15.9 ms, RSS
+610.8–618.0 MiB, VRAM 789–799 MiB, command/event queue depth 0. The first three
+seconds had a startup p99 peak of 153.9 ms. Telemetry is in
+`/tmp/kinetic-sustain-2m-final.csv`. The prior run reproduced an unbounded Qt
+queued-frame backlog (RSS exceeded 5 GiB); current raw, processed and tracking
+input frames use one-slot mailboxes, and inactive preview pages no longer reload
+or repaint images. The separate 15-minute run is still required.
+
 ## Still-open acceptance
 
 - Approve and run the module command above, then measure actual 1280×720/30

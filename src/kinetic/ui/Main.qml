@@ -37,7 +37,7 @@ ApplicationWindow {
     property bool showHands: true
     property bool showFace: true
     property bool showBody: true
-    property bool showLandmarks: true
+    property bool showLandmarks: false
     property bool showConnections: true
 
     RowLayout {
@@ -232,7 +232,7 @@ ApplicationWindow {
                                     anchors.fill: parent; anchors.margins: 14; spacing: 8
                                     Text { text: "OVERLAYS"; color: theme.subtle; font.pixelSize: 9; font.letterSpacing: 1 }
                                     CheckBox { text: "Hands & connections"; checked: root.showHands; onToggled: root.showHands = checked }
-                                    CheckBox { text: "Facial mesh"; checked: root.showFace; onToggled: root.showFace = checked }
+                                    CheckBox { text: "Facial contours"; checked: root.showFace; onToggled: root.showFace = checked }
                                     CheckBox { text: "Body skeleton"; checked: root.showBody; onToggled: root.showBody = checked }
                                     CheckBox { text: "Landmark points"; checked: root.showLandmarks; onToggled: root.showLandmarks = checked }
                                     CheckBox { text: "Connections"; checked: root.showConnections; onToggled: root.showConnections = checked }
@@ -428,7 +428,7 @@ ApplicationWindow {
                             Text { text: "A live canvas for local camera reactions. Effects stay off until you enable a rule."; color: theme.muted; font.pixelSize: 12 }
                             Rectangle {
                                 Layout.fillWidth: true; Layout.fillHeight: true; radius: 14; color: theme.surface; border.color: theme.stroke; border.width: 1; clip: true
-                                Image { id: studioPreviewImage; anchors.fill: parent; anchors.margins: 1; fillMode: Image.PreserveAspectFit; mirror: root.mirroredPreview; cache: false; source: backend.frameVersion > 0 ? "image://kinetic/camera?frame=" + backend.frameVersion : "" }
+                                Image { id: studioPreviewImage; anchors.fill: parent; anchors.margins: 1; fillMode: Image.PreserveAspectFit; mirror: root.mirroredPreview; cache: false; source: root.page === 6 && backend.frameVersion > 0 ? "image://kinetic/camera?frame=" + backend.frameVersion : "" }
                                 Rectangle {
                                     id: placement
                                     property real imageLeft: (parent.width - studioPreviewImage.paintedWidth) / 2
@@ -641,6 +641,8 @@ ApplicationWindow {
 
     component PreviewPanel: Rectangle {
         required property bool expanded
+        property int pageIndex: expanded ? 1 : 0
+        readonly property bool activePreview: root.page === pageIndex
         implicitWidth: 640
         implicitHeight: 360
         Layout.minimumWidth: 360
@@ -656,11 +658,12 @@ ApplicationWindow {
             fillMode: Image.PreserveAspectFit
             mirror: root.mirroredPreview
             cache: false
-            source: backend.frameVersion > 0 ? "image://kinetic/camera?frame=" + backend.frameVersion : ""
+            source: parent.activePreview && backend.frameVersion > 0 ? "image://kinetic/camera?frame=" + backend.frameVersion : ""
         }
         Canvas {
             id: overlay
             anchors.fill: liveImage
+            visible: parent.activePreview
             onPaint: {
                 const ctx = getContext("2d")
                 ctx.clearRect(0, 0, width, height)
@@ -722,8 +725,8 @@ ApplicationWindow {
                 cursorMarker(backend.rawCursor, theme.pink)
                 cursorMarker(backend.filteredCursor, theme.green)
             }
-            Connections { target: backend; function onOverlay_changed() { overlay.requestPaint() } }
-            Connections { target: backend; function onFrame_version_changed() { overlay.requestPaint() } }
+            Connections { target: backend; function onOverlay_changed() { if (overlay.parent.activePreview) overlay.requestPaint() } }
+            Connections { target: backend; function onFrame_version_changed() { if (overlay.parent.activePreview) overlay.requestPaint() } }
         }
         Rectangle {
             anchors.left: parent.left; anchors.top: parent.top; anchors.margins: 12

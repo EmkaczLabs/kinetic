@@ -418,7 +418,7 @@
         "id": "22",
         "title": "P3-001: Reaction runtime and expression event interfaces",
         "description": "Build the local reaction runtime on the existing FrameStream, tracking outputs and typed event bus. Extend face/body signals and define tested interfaces for reaction events, expressions, rules, effects, and service lifecycle.",
-        "details": "Implemented the shared-stream reaction runtime and typed expression/gesture contracts without opening another physical camera. During the live Combined-profile session, actual MediaPipe face landmarks exposed a shape mismatch in anchor extraction. Corrected it to process the full landmark sequence and added a regression test for eyes/forehead/nose anchors. Ruff clean, Pyright 0, and all 104 tests pass after the fix.",
+        "details": "Implemented shared-stream reaction interfaces without a second camera session. Live Combined-profile testing found and fixed full-face landmark anchor extraction and an unbounded Qt queued-image path. Raw preview, processed preview and camera-to-reaction frames now use one-slot mailboxes polled from the GUI; inactive preview pages no longer reload/repaint camera images. Face overlays use contours rather than full tessellation by default. Regression tests cover face anchors and mailbox replacement. Ruff clean, Pyright 0, 105 tests pass.",
         "testStrategy": "Contract/unit tests for typed signals, subscription lifecycle, latest-frame behavior, worker shutdown and exactly one physical camera open.",
         "status": "done",
         "dependencies": [
@@ -427,7 +427,7 @@
         ],
         "priority": "high",
         "subtasks": [],
-        "updatedAt": "2026-12-15T23:25:16.446Z"
+        "updatedAt": "2026-12-15T23:37:33.349Z"
       },
       {
         "id": "23",
@@ -505,7 +505,7 @@
         "id": "28",
         "title": "P3-007: Reaction Studio GUI and visual editor",
         "description": "Add a polished Reaction Studio to the Qt Quick application for preview, rules, assets, effects, calibration, timeline and virtual-camera controls.",
-        "details": "Reaction Studio now includes raw/processed camera preview, event timeline, live expression/blendshape calibration values, rule thresholds/manual tests, asset import/library, effect anchor/position/scale/opacity/rotation/duration/layer ordering editor, virtual-camera controls, and emergency stop. Reviewed actual KDE Plasma Wayland screenshots at 1280x820 and 960x640 and completed a visual refinement pass; artifacts: /tmp/kinetic-reaction-studio-phase3-final.png and /tmp/kinetic-reaction-studio-phase3-final-small.png. Ruff/Pyright/GUI tests pass. Manual drag/resize, portal shortcut operation and multi-monitor user acceptance remain open.",
+        "details": "Reaction Studio includes raw/processed preview, bounded event timeline, live expression calibration, rule and asset controls, effect placement/transform/layer editor, vcam controls and emergency stop. Reviewed screenshots at 1280x820 and 960x640 and completed visual refinement. Responsiveness fix: only active preview pages load/repaint, processed frames use one-slot mailbox, face overlay defaults to contours and landmark dots are off by default. Two-minute KDE Wayland Combined-profile retest after warm-up: event-loop p95 0.49-0.60 ms, p99 0.76-0.86 ms, preview-age p95 13.0-15.9 ms, RSS 610.8-618 MiB; startup p99 spike 153.9 ms during first 3 seconds. Actual manual drag/resize, portal use and multi-monitor user acceptance remain open.",
         "testStrategy": "Qt offscreen tests for state and rule editing plus actual application screenshot review and one refinement iteration; manually exercise drag/resize, keyboard shortcut, navigation and responsive settings.",
         "status": "in-progress",
         "dependencies": [
@@ -516,13 +516,13 @@
         ],
         "priority": "high",
         "subtasks": [],
-        "updatedAt": "2026-12-15T23:07:17.315Z"
+        "updatedAt": "2026-12-15T23:37:33.349Z"
       },
       {
         "id": "29",
         "title": "P3-008: Responsiveness, output metrics and sustained end-to-end acceptance",
         "description": "Instrument, benchmark and verify the full reaction/virtual-camera path, including the requested end-to-end laughter-to-random-meme acceptance sequence.",
-        "details": "Metrics include event-loop p95/p99, preview-age p95, inference/processing, trigger-to-first-visible separate from compositing, RAM/VRAM, CPU/GPU, queue depths and output cadence. Automated laugh->random asset->composite->expiry path is tested. A live Combined-profile KDE Wayland/C920 session was instrumented for 799 seconds, then stopped after repeated face-anchor errors were discovered and fixed (task 22); it does not count as the requested 15-minute acceptance. Partial post-warmup evidence from /tmp/kinetic-sustain-15m.csv: event-loop p95 4.40-6.20 ms, p99 5.67-8.66 ms, preview-age p95 0.37-0.52 ms, compositor 30.00 fps, command/event queues 0, RAM 643.9-678.9 MiB, VRAM 1527-1617 MiB, capture/tracking 14.75-15.52 fps. Startup p99 peaked 154.21 ms in first 3 seconds. Virtual camera absent, so a clean 15-minute re-run and output consumer E2E remain open.",
+        "details": "Metrics include event-loop p95/p99, preview-age p95, inference/processing, trigger-to-first-visible separate from compositing, RAM/VRAM, CPU/GPU, queue depths and output cadence. Automated laugh->random asset->composite->expiry path is tested. A two-minute actual KDE Wayland/C920 Combined-profile retest after warm-up measured capture 14.98-15.04 FPS, tracking 14.84-15.22 FPS, compositor 30 FPS, event-loop p95 0.49-0.60 ms/p99 0.76-0.86 ms, preview-age p95 13.0-15.9 ms, RSS 610.8-618 MiB, VRAM 789-799 MiB, command/event queues zero; startup p99 peaked 153.9 ms during first 3 seconds. Telemetry: /tmp/kinetic-sustain-2m-final.csv. A prior 799-second run was interrupted after a real face-anchor bug was found and does not count as sustained acceptance. Full 15-minute rerun required. v4l2loopback is still not loaded: authorized sudo modprobe is blocked here by no-new-privileges; no real output/consumer end-to-end test.",
         "testStrategy": "Unit/integration timing tests, actual GUI and loopback measurements, then explicit 15-minute hardware run. End-to-end: enable Camera Only laughter, detect laughter, choose random collection asset, render it, see it through loopback consumer, and verify automatic expiry to clean output. Test Audio Only and Camera + Audio separately; do not make automated tests substitute for physical usability acceptance.",
         "status": "in-progress",
         "dependencies": [
@@ -532,13 +532,13 @@
         ],
         "priority": "high",
         "subtasks": [],
-        "updatedAt": "2026-12-15T23:25:16.446Z"
+        "updatedAt": "2026-12-15T23:37:33.349Z"
       },
       {
         "id": "30",
         "title": "P3-009: Documentation, CI and safe verified delivery",
         "description": "Document Phase 3 use, local audio opt-in/privacy, asset/rule formats, Arch/CachyOS v4l2loopback setup, troubleshooting, metrics and acceptance limitations; commit and safely publish verified increments.",
-        "details": "README and docs/phase3.md include setup, privacy, cache budgets, profiles, metrics, GPU benchmark, visual review evidence and hardware blockers. GitHub Actions for b613d6a and 0966ab8 passed; CI for the subsequent face-anchor fix is pending. Local after-fix verification: Ruff clean, Pyright 0 errors/warnings/informationals, 104 pytest passed. uv build passed before the small face-anchor correction; rebuild after correction remains to be run. Repositories remotes/ownership remain origin=EmkaczLabs/kinetic and upstream=WayHand; module load was authorized but blocked by container no-new-privileges.",
+        "details": "README and docs/phase3.md cover setup, privacy, cache budgets, profiles, metrics, GPU benchmark, visual review and hardware blockers. GitHub Actions for b613d6a and 0966ab8 passed; CI for c9b6efd was running before the latest responsiveness fix. Local current code: Ruff clean, Pyright 0, 105 tests passed, uv build succeeded with only the existing installed uv version-pin warning. The responsiveness fix is ready to commit/push after local verification; origin is public EmkaczLabs/kinetic and upstream remains WayHand. User authorized module load, but sudo is blocked in this container by no-new-privileges.",
         "testStrategy": "Run Ruff, Pyright, all tests, build, GUI smoke tests, available local OBS/Discord/Chromium compatibility checks and CI. Audit every original criterion and leave unverified privileged/device/user acceptance open.",
         "status": "in-progress",
         "dependencies": [
@@ -546,12 +546,12 @@
         ],
         "priority": "medium",
         "subtasks": [],
-        "updatedAt": "2026-12-15T23:25:16.446Z"
+        "updatedAt": "2026-12-15T23:37:33.349Z"
       }
     ],
     "metadata": {
       "version": "1.0.0",
-      "lastModified": "2026-12-15T23:25:16.446Z",
+      "lastModified": "2026-12-15T23:37:33.349Z",
       "taskCount": 30,
       "completedCount": 14,
       "tags": [

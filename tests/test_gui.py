@@ -10,7 +10,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtWidgets import QApplication
 
-from kinetic.gui import FrameProvider, GuiBackend, _face_anchor_points
+from kinetic.gui import FrameProvider, GuiBackend, LatestMailbox, _face_anchor_points
 from kinetic.reactions import ReactionEvent
 
 
@@ -22,6 +22,17 @@ def test_face_anchor_mapper_uses_full_landmark_sequence() -> None:
     assert [anchor.name for anchor in anchors] == ["eyes", "forehead", "nose"]
     assert anchors[0].x == (landmarks[33].x + landmarks[263].x) / 2
     assert anchors[1].y == landmarks[10].y
+
+
+def test_latest_mailbox_replaces_stale_pending_frames() -> None:
+    mailbox = LatestMailbox()
+    mailbox.publish("frame-1")
+    mailbox.publish("frame-2")
+
+    version, latest = mailbox.snapshot()
+
+    assert version == 2
+    assert latest == "frame-2"
 
 
 def test_qt_quick_application_loads_offscreen(tmp_path: Path, monkeypatch) -> None:

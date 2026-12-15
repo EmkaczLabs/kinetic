@@ -60,7 +60,7 @@ def _connection_pairs(items) -> list[list[int]]:
 
 HAND_CONNECTIONS = _connection_pairs(vision.HandLandmarksConnections.HAND_CONNECTIONS)
 BODY_CONNECTIONS = _connection_pairs(vision.PoseLandmarksConnections.POSE_LANDMARKS)
-FACE_CONNECTIONS = _connection_pairs(vision.FaceLandmarksConnections.FACE_LANDMARKS_TESSELATION)
+FACE_CONNECTIONS = _connection_pairs(vision.FaceLandmarksConnections.FACE_LANDMARKS_CONTOURS)
 
 
 def _face_anchor_points(face_landmarks: Sequence[Any]) -> tuple[FaceAnchor, ...]:
@@ -108,9 +108,25 @@ class FrameProvider(QQuickImageProvider):
         return frame
 
 
+class LatestMailbox:
+    """One-slot cross-thread handoff; newer frames replace stale pending frames."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._version = 0
+        self._value: object | None = None
+
+    def publish(self, value: object) -> None:
+        with self._lock:
+            self._version += 1
+            self._value = value
+
+    def snapshot(self) -> tuple[int, object | None]:
+        with self._lock:
+            return self._version, self._value
+
+
 class TrackingWorker(QObject):
-    frame_ready = Signal(QImage, float)
-    reaction_frame_ready = Signal(object, float, object)
     reaction_event_ready = Signal(object)
     overlays_ready = Signal(object)
     metrics_ready = Signal(object)
@@ -132,11 +148,22 @@ class TrackingWorker(QObject):
     camera_capabilities_ready = Signal(object)
     stop_requested = Signal()
 
-    def __init__(self, camera_name: str, width: int, height: int, fps: int, profile: Profile):
+    def __init__(
+        self,
+        camera_name: str,
+        width: int,
+        height: int,
+        fps: int,
+        profile: Profile,
+        preview_mailbox: LatestMailbox,
+        reaction_input_mailbox: LatestMailbox,
+    ):
         super().__init__()
         self.camera_name = camera_name
         self.width, self.height, self.fps = width, height, fps
         self.profile = profile
+        self.preview_mailbox = preview_mailbox
+        self.reaction_input_mailbox = reaction_input_mailbox
         self.delegate = "cpu"
         self.inference_mode = "video"
         self.pixel_format = "auto"
@@ -509,7 +536,7 @@ class TrackingWorker(QObject):
                 (float(pose[11].x) + float(pose[12].x) + float(pose[23].x) + float(pose[24].x)) / 4,
                 (float(pose[11].y) + float(pose[12].y) + float(pose[23].y) + float(pose[24].y)) / 4,
             ))
-        self.reaction_frame_ready.emit(frame, captured.captured_at, tuple(anchors))
+        self.reaction_input_mailbox.publish((frame, captured.captured_at, tuple(anchors)))
         self._events = (events + self._events)[:40]
         self.overlays_ready.emit({
             "hand": hand_points,
@@ -645,7 +672,7 @@ class TrackingWorker(QObject):
                 captured.image.data, width, height, int(captured.image.strides[0]),
                 QImage.Format.Format_BGR888,
             ).copy()
-            self.frame_ready.emit(image, captured.captured_at)
+            self.preview_mailbox.publish((image, captured.captured_at))
 
     def _configure_auxiliary(self, model_path) -> None:
         key = (bool(self.profile.tracking.body), bool(self.profile.tracking.face))
@@ -702,7 +729,6 @@ class GuiBackend(QObject):
     profile_changed = Signal()
     control_changed = Signal()
     error_changed = Signal()
-    reaction_frame = Signal(QImage, float)
     reactions_changed = Signal()
     reaction_config_changed = Signal()
     asset_import_finished = Signal(object)
@@ -710,6 +736,12 @@ class GuiBackend(QObject):
     def __init__(self, provider: FrameProvider, args: argparse.Namespace, *, autostart: bool = True):
         super().__init__()
         self.provider = provider
+        self._raw_preview_mailbox = LatestMailbox()
+        self._processed_preview_mailbox = LatestMailbox()
+        self._reaction_input_mailbox = LatestMailbox()
+        self._last_raw_preview_version = 0
+        self._last_processed_preview_version = 0
+        self._last_reaction_input_version = 0
         self.args = args
         self.profiles = ProfileManager()
         self.profile = self.profiles.active
@@ -768,7 +800,6 @@ class GuiBackend(QObject):
         self._selected_rule_id = next(iter(self._reaction_runtime.rules), "")
         self._global_shortcut: GlobalEmergencyShortcut | None = None
         self._global_shortcut_status = "Not registered"
-        self.reaction_frame.connect(self._on_reaction_frame)
         self._reaction_runtime.start()
         self._reaction_timer = QTimer(self)
         self._reaction_timer.setInterval(500)
@@ -781,12 +812,17 @@ class GuiBackend(QObject):
         self._heartbeat.setInterval(16)
         self._heartbeat.timeout.connect(self._sample_event_loop)
         self._heartbeat.start()
+        self._preview_timer = QTimer(self)
+        self._preview_timer.setInterval(16)
+        self._preview_timer.timeout.connect(self._refresh_latest_frames)
+        self._preview_timer.start()
         self._resource_timer = QTimer(self)
         self._resource_timer.setInterval(1000)
         self._resource_timer.timeout.connect(self._sample_resources)
         self._resource_timer.start()
         self._worker = TrackingWorker(
             self.camera_name, args.width, args.height, args.fps, self.profile,
+            self._raw_preview_mailbox, self._reaction_input_mailbox,
         )
         self._thread = QThread(self)
         self._worker.moveToThread(self._thread)
@@ -806,8 +842,6 @@ class GuiBackend(QObject):
         self._worker.camera_capabilities_ready.connect(self._on_camera_capabilities)
         self._worker.stop_requested.connect(self._worker.stop)
         self._worker.stopped.connect(self._thread.quit, Qt.ConnectionType.DirectConnection)
-        self._worker.frame_ready.connect(self._on_frame)
-        self._worker.reaction_frame_ready.connect(self._on_reaction_input)
         self._worker.reaction_event_ready.connect(self._on_reaction_event)
         self._worker.overlays_ready.connect(self._on_overlays)
         self._worker.control_state_changed.connect(self._on_control_state)
@@ -982,23 +1016,44 @@ class GuiBackend(QObject):
 
     facePoints = Property("QVariantList", _get_face_points, notify=overlay_changed)  # type: ignore[arg-type]
 
-    @Slot(QImage, float)
-    def _on_frame(self, frame: QImage, captured_at: float) -> None:
-        self._raw_preview = frame
-        if not self._preview_processed:
-            self.provider.set_frame(frame)
-        self._frame_width = frame.width()
-        self._frame_height = frame.height()
-        self._frame_age_ms = max(0.0, (time.monotonic() - captured_at) * 1000)
+    @Slot()
+    def _refresh_latest_frames(self) -> None:
+        reaction_version, reaction_input = self._reaction_input_mailbox.snapshot()
+        if reaction_version != self._last_reaction_input_version:
+            self._last_reaction_input_version = reaction_version
+            if isinstance(reaction_input, tuple) and len(reaction_input) == 3:
+                frame, captured_at, anchors = reaction_input
+                if isinstance(frame, np.ndarray) and isinstance(captured_at, (int, float)):
+                    self._reaction_runtime.submit_frame(
+                        frame, float(captured_at), anchors if isinstance(anchors, tuple) else (),
+                    )
+
+        if self._preview_processed:
+            version, value = self._processed_preview_mailbox.snapshot()
+            if version == self._last_processed_preview_version or not isinstance(value, tuple):
+                return
+            self._last_processed_preview_version = version
+            frame, captured_at = value
+            if not isinstance(frame, QImage) or not isinstance(captured_at, (int, float)):
+                return
+            self._processed_preview = frame
+        else:
+            version, value = self._raw_preview_mailbox.snapshot()
+            if version == self._last_raw_preview_version or not isinstance(value, tuple):
+                return
+            self._last_raw_preview_version = version
+            frame, captured_at = value
+            if not isinstance(frame, QImage) or not isinstance(captured_at, (int, float)):
+                return
+            self._raw_preview = frame
+
+        self.provider.set_frame(frame)
+        self._frame_width, self._frame_height = frame.width(), frame.height()
+        self._frame_age_ms = max(0.0, (time.monotonic() - float(captured_at)) * 1000)
         self._record_frame_age(self._frame_age_ms)
         self._frame_version += 1
         self.frame_version_changed.emit()
         self.overlay_changed.emit()
-
-    @Slot(object, float)
-    def _on_reaction_input(self, frame: object, captured_at: float, anchors: object) -> None:
-        if isinstance(frame, np.ndarray):
-            self._reaction_runtime.submit_frame(frame, captured_at, anchors if isinstance(anchors, tuple) else ())
 
     @Slot(object)
     def _on_reaction_event(self, event: object) -> None:
@@ -1015,21 +1070,11 @@ class GuiBackend(QObject):
             self.reactions_changed.emit()
 
     def _publish_reaction_frame(self, frame: np.ndarray, captured_at: float) -> None:
+        if not self._preview_processed:
+            return
         height, width = frame.shape[:2]
         image = QImage(frame.data, width, height, int(frame.strides[0]), QImage.Format.Format_BGR888).copy()
-        self.reaction_frame.emit(image, captured_at)
-
-    @Slot(QImage, float)
-    def _on_reaction_frame(self, frame: QImage, captured_at: float) -> None:
-        self._processed_preview = frame
-        if self._preview_processed:
-            self.provider.set_frame(frame)
-            self._frame_width, self._frame_height = frame.width(), frame.height()
-            self._frame_age_ms = max(0.0, (time.monotonic() - captured_at) * 1000)
-            self._record_frame_age(self._frame_age_ms)
-            self._frame_version += 1
-            self.frame_version_changed.emit()
-            self.overlay_changed.emit()
+        self._processed_preview_mailbox.publish((image, captured_at))
 
     def _refresh_reaction_state(self) -> None:
         self._reaction_stats = self._reaction_runtime.stats()
@@ -1264,11 +1309,10 @@ class GuiBackend(QObject):
     @Slot(bool)
     def setProcessedPreview(self, processed: bool) -> None:
         self._preview_processed = processed
-        image = self._processed_preview if processed else self._raw_preview
-        if not image.isNull():
-            self.provider.set_frame(image)
-            self._frame_version += 1
-            self.frame_version_changed.emit()
+        if processed:
+            self._last_processed_preview_version = -1
+        else:
+            self._last_raw_preview_version = -1
         self.reactions_changed.emit()
 
     @Slot(bool)
@@ -1420,6 +1464,7 @@ class GuiBackend(QObject):
     @Slot()
     def closeWorker(self) -> None:
         self._heartbeat.stop()
+        self._preview_timer.stop()
         self._resource_timer.stop()
         self._gpu_sampler.close()
         self._reaction_timer.stop()

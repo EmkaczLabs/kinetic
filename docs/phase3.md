@@ -100,6 +100,11 @@ A v4l2loopback node is not loaded;
 OBS, Discord and Chromium consumer compatibility are untested. Do not treat
 automated output-writer tests as hardware acceptance.
 
+The Performance Lab reports command/event/asset-load queue depths alongside
+event-loop delay, preview age, CPU/GPU, RAM/VRAM, inference and virtual-camera
+output. The Combined profile runs hands, body, face, reaction and virtual-camera
+modules while keeping desktop input disabled until the user explicitly enables it.
+
 ## Still-open acceptance
 
 - Approve and run the module command above, then measure actual 1280×720/30

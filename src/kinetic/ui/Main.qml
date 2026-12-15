@@ -305,6 +305,8 @@ ApplicationWindow {
                                 Text { text: backend.previewAgeP95.toFixed(1) + " ms"; color: theme.text }
                                 Text { text: "RAM / GPU VRAM"; color: theme.muted }
                                 Text { text: backend.ramMb.toFixed(0) + " / " + backend.gpuMemoryMb.toFixed(0) + " MiB"; color: theme.text }
+                                Text { text: "Reaction queues · commands / events / assets"; color: theme.muted }
+                                Text { text: backend.reactionQueueStats.commands + " / " + backend.reactionQueueStats.events + " / " + backend.reactionQueueStats.asset_loads; color: theme.text }
                                 Text { text: "Virtual camera"; color: theme.muted }
                                 Text { text: backend.virtualCameraOutputFps.toFixed(1) + " fps · " + backend.virtualCameraRepeatedFps.toFixed(1) + " repeats"; color: theme.text }
                             }

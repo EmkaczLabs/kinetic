@@ -917,6 +917,15 @@ class GuiBackend(QObject):
     virtualCameraDevices = Property("QVariantList", lambda self: self._virtual_camera_devices, notify=reactions_changed)  # type: ignore[arg-type]
     compositorFps = Property(float, lambda self: float(self._reaction_stats.get("compositor_fps", 0.0)), notify=reactions_changed)
     compositingMs = Property(float, lambda self: float(self._reaction_stats.get("compositing_ms", 0.0)), notify=reactions_changed)
+    reactionQueueStats = Property(
+        "QVariantMap",  # type: ignore[arg-type]
+        lambda self: {
+            "commands": int(self._reaction_stats.get("command_queue_depth", 0)),
+            "events": int(self._reaction_stats.get("event_queue_depth", 0)),
+            "asset_loads": int(self._reaction_stats.get("pending_asset_loads", 0)),
+        },
+        notify=reactions_changed,
+    )
     reactionError = Property(str, lambda self: str(self._reaction_stats.get("error", "")), notify=reactions_changed)
     virtualCameraRunning = Property(bool, lambda self: bool(self._virtual_camera_stat("running")), notify=reactions_changed)
     virtualCameraOutputFps = Property(float, lambda self: float(self._virtual_camera_stat("output_fps") or 0.0), notify=reactions_changed)

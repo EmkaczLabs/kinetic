@@ -46,6 +46,9 @@ def test_laughter_random_asset_composes_then_expires_to_clean_output(tmp_path: P
     assert np.array_equal(frames[-1][1], clean)
     latencies = runtime.stats()["trigger_to_visible_ms"]
     assert latencies and 0 <= latencies[0] < 500
+    assert runtime.stats()["command_queue_depth"] == 0
+    assert runtime.stats()["event_queue_depth"] >= 0
+    assert runtime.stats()["pending_asset_loads"] >= 0
 
 
 def test_emergency_stop_rejects_late_reaction_commands(tmp_path: Path) -> None:

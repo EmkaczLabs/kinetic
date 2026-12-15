@@ -246,6 +246,9 @@ class ReactionRuntime:
             "virtual_camera": asdict(sink) if sink else {},
             "error": self._error or (sink.error if sink else ""),
             "asset_cache": self.assets.cache.stats,
+            "command_queue_depth": self._commands.qsize(),
+            "event_queue_depth": self.engine._queue.qsize(),
+            "pending_asset_loads": len(self._pending_assets),
             "reactions_enabled": self._enabled,
         }
 

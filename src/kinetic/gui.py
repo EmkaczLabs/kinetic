@@ -7,9 +7,10 @@ import logging
 import signal
 import threading
 import time
+from collections.abc import Sequence
 from concurrent.futures import Future
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 import cv2
 import mediapipe as mp
@@ -60,6 +61,22 @@ def _connection_pairs(items) -> list[list[int]]:
 HAND_CONNECTIONS = _connection_pairs(vision.HandLandmarksConnections.HAND_CONNECTIONS)
 BODY_CONNECTIONS = _connection_pairs(vision.PoseLandmarksConnections.POSE_LANDMARKS)
 FACE_CONNECTIONS = _connection_pairs(vision.FaceLandmarksConnections.FACE_LANDMARKS_TESSELATION)
+
+
+def _face_anchor_points(face_landmarks: Sequence[Any]) -> tuple[FaceAnchor, ...]:
+    """Map one MediaPipe face's landmark sequence into stable effect anchors."""
+    anchors: list[FaceAnchor] = []
+    if len(face_landmarks) > 263:
+        anchors.append(FaceAnchor(
+            "eyes",
+            (float(face_landmarks[33].x) + float(face_landmarks[263].x)) / 2,
+            (float(face_landmarks[33].y) + float(face_landmarks[263].y)) / 2,
+        ))
+    if len(face_landmarks) > 10:
+        anchors.append(FaceAnchor("forehead", float(face_landmarks[10].x), float(face_landmarks[10].y)))
+    if len(face_landmarks) > 1:
+        anchors.append(FaceAnchor("nose", float(face_landmarks[1].x), float(face_landmarks[1].y)))
+    return tuple(anchors)
 
 
 def _numeric(value: object, default: float = 0.0) -> float:
@@ -484,16 +501,7 @@ class TrackingWorker(QObject):
             wrist = detection.hands[0][0]
             anchors.append(FaceAnchor("hand", float(wrist.x), float(wrist.y)))
         if aux and aux.face_landmarks:
-            face = aux.face_landmarks[0]
-            if len(face) > 263:
-                anchors.append(FaceAnchor(
-                    "eyes", (float(face[33].x) + float(face[263].x)) / 2,
-                    (float(face[33].y) + float(face[263].y)) / 2,
-                ))
-            if len(face) > 10:
-                anchors.append(FaceAnchor("forehead", float(face[10].x), float(face[10].y)))
-            if len(face) > 1:
-                anchors.append(FaceAnchor("nose", float(face[1].x), float(face[1].y)))
+            anchors.extend(_face_anchor_points(aux.face_landmarks))
         if aux and aux.pose_landmarks and len(aux.pose_landmarks) > 24:
             pose = aux.pose_landmarks
             anchors.append(FaceAnchor(

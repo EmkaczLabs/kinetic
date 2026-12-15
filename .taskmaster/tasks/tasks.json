@@ -418,7 +418,7 @@
         "id": "22",
         "title": "P3-001: Reaction runtime and expression event interfaces",
         "description": "Build the local reaction runtime on the existing FrameStream, tracking outputs and typed event bus. Extend face/body signals and define tested interfaces for reaction events, expressions, rules, effects, and service lifecycle.",
-        "details": "Do not open a second physical camera. Keep capture, inference, scheduling, compositing, UI and virtual output independent. Add bounded latest-frame semantics. Reconcile the paused Phase 2 dirty changes without resetting prior Task Master history.",
+        "details": "Implemented the shared-stream reaction runtime and typed expression/gesture contracts without opening another physical camera. During the live Combined-profile session, actual MediaPipe face landmarks exposed a shape mismatch in anchor extraction. Corrected it to process the full landmark sequence and added a regression test for eyes/forehead/nose anchors. Ruff clean, Pyright 0, and all 104 tests pass after the fix.",
         "testStrategy": "Contract/unit tests for typed signals, subscription lifecycle, latest-frame behavior, worker shutdown and exactly one physical camera open.",
         "status": "done",
         "dependencies": [
@@ -427,7 +427,7 @@
         ],
         "priority": "high",
         "subtasks": [],
-        "updatedAt": "2026-12-15T22:24:54.979Z"
+        "updatedAt": "2026-12-15T23:25:16.446Z"
       },
       {
         "id": "23",
@@ -489,7 +489,7 @@
         "id": "27",
         "title": "P3-006: Independent 1280x720 30 FPS virtual-camera service",
         "description": "Implement device discovery, advertised format/resolution negotiation, independent output pacing, raw/processed output, status and recovery over v4l2loopback.",
-        "details": "Implemented independent 1280x720/30 output scheduling, newest-frame repeat, unique/repeat/drop counters, raw clean output, device discovery and recursion filtering. Mock-sink tests pass in the 103-test suite. Actual /dev/video10 is not present because v4l2loopback is not loaded. Exact authorized setup command is documented: sudo modprobe v4l2loopback devices=1 video_nr=10 card_label=\"Kinetic Virtual Camera\" exclusive_caps=1. User authorization is pending; OBS/Discord/Chromium compatibility and real FPS remain open.",
+        "details": "Implemented independent 1280x720/30 output scheduling, newest-frame repeat, unique/repeat/drop counters, raw clean output, device discovery and recursion filtering. Mock-sink tests pass. Actual /dev/video10 was unused. User authorized the documented modprobe command, but execution is blocked in this managed environment: sudo reports the no-new-privileges flag prevents elevation. The module is not loaded; real output and OBS/Discord/Chromium compatibility remain open.",
         "testStrategy": "Mock-sink tests for format negotiation, 30 Hz pacing, repeats, counters, raw/processed paths, recovery, shutdown and recursion guard; hardware integration on the authorized loopback device and actual consumer applications.",
         "status": "in-progress",
         "dependencies": [
@@ -499,7 +499,7 @@
         ],
         "priority": "high",
         "subtasks": [],
-        "updatedAt": "2026-12-15T23:07:17.315Z"
+        "updatedAt": "2026-12-15T23:25:16.446Z"
       },
       {
         "id": "28",
@@ -522,7 +522,7 @@
         "id": "29",
         "title": "P3-008: Responsiveness, output metrics and sustained end-to-end acceptance",
         "description": "Instrument, benchmark and verify the full reaction/virtual-camera path, including the requested end-to-end laughter-to-random-meme acceptance sequence.",
-        "details": "Implemented Qt event-loop p95/p99, preview frame-age p95, compositor FPS/latency, trigger-to-first-visible latency (kept separate from inference and compositing), process RAM, GPU utilization/VRAM, virtual-camera unique/repeat/drop metrics, and bounded cache/queue counters. Automated laughter->random bundled asset->composite->expiry path is tested. CPU/GPU component benchmark is recorded in docs/phase3.md. Final local verification: Ruff clean; Pyright 0 errors; 103 pytest tests passed; uv build produced sdist+wheel (warning only: installed uv 0.13.15 exceeds project build-system pin <0.13.0). Hardware acceptance is still open: no loopback device loaded, no actual 30 FPS output or consumer test, no 15-minute all-modules session, and no physical laughter/user usability run.",
+        "details": "Metrics include event-loop p95/p99, preview-age p95, inference/processing, trigger-to-first-visible separate from compositing, RAM/VRAM, CPU/GPU, queue depths and output cadence. Automated laugh->random asset->composite->expiry path is tested. A live Combined-profile KDE Wayland/C920 session was instrumented for 799 seconds, then stopped after repeated face-anchor errors were discovered and fixed (task 22); it does not count as the requested 15-minute acceptance. Partial post-warmup evidence from /tmp/kinetic-sustain-15m.csv: event-loop p95 4.40-6.20 ms, p99 5.67-8.66 ms, preview-age p95 0.37-0.52 ms, compositor 30.00 fps, command/event queues 0, RAM 643.9-678.9 MiB, VRAM 1527-1617 MiB, capture/tracking 14.75-15.52 fps. Startup p99 peaked 154.21 ms in first 3 seconds. Virtual camera absent, so a clean 15-minute re-run and output consumer E2E remain open.",
         "testStrategy": "Unit/integration timing tests, actual GUI and loopback measurements, then explicit 15-minute hardware run. End-to-end: enable Camera Only laughter, detect laughter, choose random collection asset, render it, see it through loopback consumer, and verify automatic expiry to clean output. Test Audio Only and Camera + Audio separately; do not make automated tests substitute for physical usability acceptance.",
         "status": "in-progress",
         "dependencies": [
@@ -532,13 +532,13 @@
         ],
         "priority": "high",
         "subtasks": [],
-        "updatedAt": "2026-12-15T23:07:17.315Z"
+        "updatedAt": "2026-12-15T23:25:16.446Z"
       },
       {
         "id": "30",
         "title": "P3-009: Documentation, CI and safe verified delivery",
         "description": "Document Phase 3 use, local audio opt-in/privacy, asset/rule formats, Arch/CachyOS v4l2loopback setup, troubleshooting, metrics and acceptance limitations; commit and safely publish verified increments.",
-        "details": "Updated README and docs/phase3.md with setup, privacy, cache budgets, profiles, metrics, GPU benchmark, visual review evidence and hardware blockers. CI workflow runs lint/type/tests. Local final verification: uv run ruff check . passed; uv run pyright reported 0 errors/warnings/informationals; uv run pytest -q reported 103 passed; uv build built sdist and wheel with a version-pin warning (current uv 0.13.15 vs required <0.13.0). Public origin ownership/remotes/default branch verified as EmkaczLabs/kinetic, public, main; no Phase 3 commit/push has been made yet.",
+        "details": "README and docs/phase3.md include setup, privacy, cache budgets, profiles, metrics, GPU benchmark, visual review evidence and hardware blockers. GitHub Actions for b613d6a and 0966ab8 passed; CI for the subsequent face-anchor fix is pending. Local after-fix verification: Ruff clean, Pyright 0 errors/warnings/informationals, 104 pytest passed. uv build passed before the small face-anchor correction; rebuild after correction remains to be run. Repositories remotes/ownership remain origin=EmkaczLabs/kinetic and upstream=WayHand; module load was authorized but blocked by container no-new-privileges.",
         "testStrategy": "Run Ruff, Pyright, all tests, build, GUI smoke tests, available local OBS/Discord/Chromium compatibility checks and CI. Audit every original criterion and leave unverified privileged/device/user acceptance open.",
         "status": "in-progress",
         "dependencies": [
@@ -546,12 +546,12 @@
         ],
         "priority": "medium",
         "subtasks": [],
-        "updatedAt": "2026-12-15T23:07:17.315Z"
+        "updatedAt": "2026-12-15T23:25:16.446Z"
       }
     ],
     "metadata": {
       "version": "1.0.0",
-      "lastModified": "2026-12-15T23:07:17.315Z",
+      "lastModified": "2026-12-15T23:25:16.446Z",
       "taskCount": 30,
       "completedCount": 14,
       "tags": [

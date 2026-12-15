@@ -3,14 +3,25 @@ from __future__ import annotations
 import os
 from argparse import Namespace
 from pathlib import Path
+from types import SimpleNamespace
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtWidgets import QApplication
 
-from kinetic.gui import FrameProvider, GuiBackend
+from kinetic.gui import FrameProvider, GuiBackend, _face_anchor_points
 from kinetic.reactions import ReactionEvent
+
+
+def test_face_anchor_mapper_uses_full_landmark_sequence() -> None:
+    landmarks = [SimpleNamespace(x=index / 478, y=index / 1000) for index in range(478)]
+
+    anchors = _face_anchor_points(landmarks)
+
+    assert [anchor.name for anchor in anchors] == ["eyes", "forehead", "nose"]
+    assert anchors[0].x == (landmarks[33].x + landmarks[263].x) / 2
+    assert anchors[1].y == landmarks[10].y
 
 
 def test_qt_quick_application_loads_offscreen(tmp_path: Path, monkeypatch) -> None:

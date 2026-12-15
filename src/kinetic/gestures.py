@@ -137,6 +137,10 @@ class Controller:
         self.mode = "none"
         self.prev: np.ndarray | None = None
         self.last_raw: np.ndarray | None = None
+        self.raw_position: np.ndarray | None = None
+        self.filtered_position: np.ndarray | None = None
+        self.cursor_update_count = 0
+        self.cursor_update_timestamps: list[float] = []
         self.rem = np.zeros(2)     # sub-pixel remainder
         self.scroll_rem = 0.0
         self.left = self.right = False
@@ -153,6 +157,16 @@ class Controller:
         self.fy.reset()
         self.predictor.reset()
         self.last_raw = None
+        self.raw_position = None
+        self.filtered_position = None
+
+    def set_smoothing(self, algorithm: str) -> None:
+        if algorithm not in ("raw", "one-euro", "ema", "kalman"):
+            raise ValueError(f"Unsupported smoothing algorithm: {algorithm}")
+        self.cfg.smoothing = algorithm
+        self.fx = make_filter(algorithm, self.cfg.min_cutoff, self.cfg.beta)
+        self.fy = make_filter(algorithm, self.cfg.min_cutoff, self.cfg.beta)
+        self._reanchor()
 
     def _set_button(self, btn: int, down: bool, t: float) -> None:
         self.mouse.button(btn, down)
@@ -250,7 +264,9 @@ class Controller:
                 raw = self.last_raw + raw_delta * (max_delta / distance)
         self.last_raw = raw
         self.last_raw_t = t
+        self.raw_position = raw.copy()
         filtered = np.array([self.fx(raw[0], t), self.fy(raw[1], t)])
+        self.filtered_position = filtered.copy()
         predicted = self.predictor(filtered[0], filtered[1], t)
         pos = np.array(predicted)
         if self.prev is None:
@@ -277,4 +293,9 @@ class Controller:
             step = np.trunc(px)
             self.rem = px - step
             self.mouse.move(int(step[0]), int(step[1]))
+            if step[0] or step[1]:
+                self.cursor_update_count += 1
+                self.cursor_update_timestamps.append(t)
+                if len(self.cursor_update_timestamps) > 1024:
+                    del self.cursor_update_timestamps[:-1024]
         return self.mode

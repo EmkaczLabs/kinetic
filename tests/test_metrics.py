@@ -1,10 +1,12 @@
 import os
 
 from kinetic.metrics import (
+    parse_nvidia_smi_memory,
     parse_nvidia_smi_utilization,
     percentile,
     process_cpu_percent,
     process_cpu_ticks,
+    process_resident_memory_mb,
 )
 
 
@@ -37,3 +39,12 @@ def test_nvidia_smi_utilization_parser_handles_missing_data():
     assert parse_nvidia_smi_utilization("27\n") == 27.0
     assert parse_nvidia_smi_utilization("N/A\n", 0) is None
     assert parse_nvidia_smi_utilization("27\n", 1) is None
+    assert parse_nvidia_smi_utilization("27, 1800\n") == 27.0
+    assert parse_nvidia_smi_memory("27, 1800\n") == 1800.0
+    assert parse_nvidia_smi_memory("N/A, N/A\n") is None
+
+
+def test_process_resident_memory_parser_reports_mib(tmp_path):
+    status = tmp_path / "status"
+    status.write_text("Name:\ttest\nVmRSS:\t2048 kB\n")
+    assert process_resident_memory_mb(str(status)) == 2.0

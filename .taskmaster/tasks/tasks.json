@@ -104,14 +104,14 @@
         "description": "Implement/select raw, improved One Euro, EMA, adaptive Kalman, bounded prediction; timestamp-aware adaptive smoothing, palm stability, dead zones, acceleration, outlier protection, identity/reacquisition, optional bounded interpolation; evaluate relative/absolute/hybrid mapping; retain relative and multi-monitor Wayland support; control region, clutch, presets.",
         "details": "Implemented timestamp-aware selectable raw, One Euro, EMA and scalar Kalman filters; precision/balanced/responsive/raw/custom presets; configurable normalized control region, deadzone, landmark-speed outlier bound, subpixel remainder and optional capped prediction. Existing relative uinput mapping and fist clutch remain; loss resets filters and reanchors on reacquisition. Synthetic 60 Hz filter comparison is documented in docs/performance-baseline.md (jitter RMS and step response), along with rationale for retaining relative mapping and limits of absolute mapping without desktop layout. Tests cover filter behavior/reset, prediction cap, preset validity, outlier bounds, deadzone, region clamp, reacquisition and subpixel accumulation. Evidence: Ruff clean, Pyright 0 errors, 35 tests pass, uv build succeeds; 7-second CPU LIVE_STREAM raw-preset C920 dry-run at ~15 FPS, zero drops/unreturned callbacks, no pose inference. Physical cursor movement/feel and motion-to-screen latency were not tested.",
         "testStrategy": "Use deterministic jitter, step, outlier, sudden-stop/reacquisition and subpixel traces; compare smoothing jitter/response; exercise each preset and bounds; preserve relative mapping. Hardware cursor feel remains an explicit manual acceptance step because automated dry-run cannot verify physical motion.",
-        "status": "done",
+        "status": "pending",
         "dependencies": [
           "4",
           "7"
         ],
         "priority": "medium",
         "subtasks": [],
-        "updatedAt": "2026-12-12T01:50:50.622Z"
+        "updatedAt": "2026-12-15T21:01:51.011Z"
       },
       {
         "id": "9",
@@ -119,19 +119,19 @@
         "description": "Extensible gesture registry with confidence, hysteresis, thresholds, hold/cooldown, start/update/end/trigger, conflict resolution, tracking loss recovery, both hands; implement listed hand gestures/swipes; avoid click jumps and accidental clicks; guarantee key/button release.",
         "details": "Added gesture_engine.py with configurable confidence/hysteresis/hold/cooldown/priority rules and start/update/end/trigger events. Pose classifier recognizes open palm, fist, index/middle pinch, peace, pointing, middle finger and thumbs up/down; per-hand temporal histories detect bounded directional swipes. MediaPipe now requests two hands, retains handedness and the app updates recognition state per hand. Cursor still uses the primary hand; existing mouse controller adds 50 ms pinch hold and 150 ms cooldown while preserving release hysteresis, settle delay and no-motion click test. Tracking loss and shutdown emit gesture end and release held mouse buttons; cleanup attempts all independent closes after an exception. Documentation: docs/gesture-engine.md. Verification: Ruff clean, Pyright 0, 47 tests pass, wheel builds; 6-second C920 CPU LIVE_STREAM dry-run at ~15 FPS, no dropped/unreturned callbacks or pose inference. Keyboard action injection is not implemented yet and its held-key release will be verified with KIN-012.",
         "testStrategy": "Test confidence classification, configurable thresholds, minimum hold, cooldown, conflicts, independent hands, swipe direction, loss end events, pinch debounce, stationary click/no-jump, release of held mouse buttons on loss/close, two-hand result identity and application lifecycle. Hardware gesture interpretation and physical pointer quality remain manual checks.",
-        "status": "done",
+        "status": "pending",
         "dependencies": [
           "8"
         ],
         "priority": "medium",
         "subtasks": [],
-        "updatedAt": "2026-12-12T01:57:15.516Z"
+        "updatedAt": "2026-12-15T21:01:51.029Z"
       },
       {
         "id": "10",
         "title": "KIN-010: Add independently scheduled face and body modules",
         "description": "Add configurable Face Landmarker, blendshapes, head pose, eye/mouth openness, smile/wink/brow, nod/shake, experimental visual laughter and body pose; schedule independently; no emotion inference; microphone laughter remains a future optional local interface.",
-        "details": "Implemented optional local Face Landmarker with landmarks, blendshapes, facial transformation matrix, eye/mouth openness, smile blendshape measurement, wink, eyebrow raise, head pitch/yaw and temporal nod/shake heuristics. Experimental laughter score combines temporal nose motion and expression change with jaw/smile blendshapes; documentation explicitly avoids emotion claims and no microphone path is included. Pose and face execute in a background latest-frame worker with independent rate controls and bounded replace-latest input; pose remains off in forced desk/no-presence unless explicitly otherwise required. Main hand loop remains camera-paced. Verification: fake analyzer scheduler and face signal tests; Ruff clean, Pyright 0, 51 tests pass, wheel builds. Face model downloaded and initialized locally. 8-second combined C920 dry-run: hand/camera ~15 FPS, no dropped frames/unreturned callbacks; hand inference p95 9.4–13.6 ms, pose p95 9.2–12.4 ms, face p95 1.4–1.9 ms, process CPU ~31.5–33.9% of one core. Face/body outputs were not accepted against a human gesture dataset; physical motion-to-screen not measured. See docs/face-tracking.md.",
+        "details": "Implemented optional local Face Landmarker with landmarks, blendshapes, facial transformation matrix, eye/mouth openness, smile blendshape measurement, wink, eyebrow raise, head pitch/yaw and temporal nod/shake heuristics. Experimental laughter score combines temporal nose motion and expression change with jaw/smile blendshapes; documentation explicitly avoids emotion claims and no microphone path is included. Pose and face execute in a background latest-frame worker with independent rate controls and bounded replace-latest input; pose remains off in forced desk/no-presence unless explicitly otherwise required. Main hand loop remains camera-paced. Verification: fake analyzer scheduler and face signal tests; Ruff clean, Pyright 0, 51 tests pass, wheel builds. Face model downloaded and initialized locally. 8-second combined C920 dry-run: hand/camera ~15 FPS, no dropped frames/unreturned callbacks; hand inference p95 9.4\u201313.6 ms, pose p95 9.2\u201312.4 ms, face p95 1.4\u20131.9 ms, process CPU ~31.5\u201333.9% of one core. Face/body outputs were not accepted against a human gesture dataset; physical motion-to-screen not measured. See docs/face-tracking.md.",
         "testStrategy": "Unit-test face signal extraction and temporal nod/shake/laughter heuristic, independent pose/face schedules, replace-latest behavior under slow auxiliary inference, worker shutdown, and forced desk/no-presence pose skip. Runtime dry-run verifies model initialization and hand capture/inference rates; do not make emotion or physical latency claims.",
         "status": "done",
         "dependencies": [
@@ -148,14 +148,14 @@
         "description": "Separate camera, frame distribution, trackers, landmark processing, gestures, cursor, event bus, action registry, profiles, metrics, preview and lifecycle; independently enable input, reactions and virtual camera; XDG configuration; preserve CLI.",
         "details": "Modularized package entrypoint: kinetic.__init__ exports main while orchestration lives in app.py. Capture, hand tracking, auxiliary face/body tracking, gestures, cursor, metrics, event bus, explicit action registry, profile manager and shutdown registry are separate modules. Profiles persist atomically at ~/.config/kinetic/config.json or $XDG_CONFIG_HOME/kinetic/config.json; built-ins Desktop/Gaming/Media/Discord/Custom keep desktop input off until explicitly enabled. Profile toggles control hands/body/face/reactions/virtual-camera contract; current runtime honors implemented hand/body/face settings. Discord with body disabled selects desk mode and never constructs a uinput mouse unless --enable-desktop-control is passed. Legacy wayhand entrypoint remains. Dry-run notifications now avoid external notify-send. Verification: profile/XDG isolation, event bus, registry, shutdown, safety tests; Ruff clean, Pyright 0, 57 tests pass, wheel builds. `uv run kinetic --list-profiles` and CLI help succeeded; 5-second Discord C920 CPU LIVE_STREAM run stayed ~15 FPS and reported read_to_mouse_call_ms, zero dropped/unreturned hand results. See docs/profiles.md.",
         "testStrategy": "Test XDG paths and atomic profile round-trip/isolation, Discord safe defaults, event dispatch/unsubscribe, registered action allowlist, reverse shutdown continuation after failure, legacy/new CLI and profile runtime. Verify only one physical camera session and the package console entrypoint remains functional.",
-        "status": "done",
+        "status": "pending",
         "dependencies": [
           "5",
           "9"
         ],
         "priority": "medium",
         "subtasks": [],
-        "updatedAt": "2026-12-12T02:09:28.882Z"
+        "updatedAt": "2026-12-15T21:01:51.031Z"
       },
       {
         "id": "12",
@@ -178,7 +178,7 @@
         "description": "After tracking is verified, create graphite/violet KDE-native GUI, tray and Overview, Tracking Lab, Performance Lab, Gestures, Profiles (Desktop/Gaming/Media/Discord/Custom), Settings. Inference/camera never block GUI; Discord mode has desktop control off by default.",
         "details": "Implemented native PySide6/Qt Quick GUI with six screens, tray, camera preview, worker-thread tracking, profile-safe input, CPU/GPU and smoothing controls, body/face settings and negotiated camera reporting. Desktop input starts disabled. Verified by offscreen QML test and graceful C920 launch at 1280x720 MJPG/30; full suite has 71 passing tests, Ruff/Pyright clean, wheel builds with Main.qml included. Manual pointer-feel and physical hand-to-screen acceptance remain outstanding.",
         "testStrategy": "GUI smoke test and thread responsiveness under inference; verify new GUI starts with input disabled and profile isolation.",
-        "status": "done",
+        "status": "in-progress",
         "dependencies": [
           "5",
           "7",
@@ -238,7 +238,7 @@
             "updatedAt": "2026-12-12T02:34:07.363Z"
           }
         ],
-        "updatedAt": "2026-12-12T02:34:07.363Z"
+        "updatedAt": "2026-12-15T21:02:16.185Z"
       },
       {
         "id": "14",
@@ -286,7 +286,7 @@
         "description": "Cover frame buffers/timestamps/filter/prediction/subpixels/gesture hysteresis/click safety/buttons/profiles/workers/camera recovery; synthetic jitter, movement, pinch and interruption sequences; provide benchmark commands, hardware checklist and final report.",
         "details": "Final verification: uv run ruff check . passed; uv run pyright reported 0 errors; uv run pytest -q passed 71 tests; uv build produced source and wheel distributions (uv reports its installed 0.13.9 is newer than the project build requirement <0.13). Offscreen Qt test passed; graceful 2.5-second C920 GUI run negotiated 1280x720 MJPG/30 and exited 0. Wheel includes kinetic/gui.py, kinetic/ui/Main.qml, kinetic/frames.py and kinetic/reactions.py. Docs include reproducible tracking/backend commands, GUI run command and hardware acceptance checklist. No physical pointer-feel or motion-to-screen claim. Remote GitHub Actions run 48920582262 for commit 8153b5ff1fcd10f522fd60c86a36a1b3c7d3456d also passed sync, Ruff, Pyright and pytest.",
         "testStrategy": "Run complete lint/type/test/build suite; benchmark on actual supported camera/hardware; clearly report limitations and exact CLI/GUI commands.",
-        "status": "done",
+        "status": "pending",
         "dependencies": [
           "4",
           "5",
@@ -302,7 +302,7 @@
         ],
         "priority": "medium",
         "subtasks": [],
-        "updatedAt": "2026-12-12T02:36:28.082Z"
+        "updatedAt": "2026-12-15T21:01:51.035Z"
       },
       {
         "id": "16",
@@ -330,13 +330,230 @@
         "priority": "medium",
         "subtasks": [],
         "updatedAt": "2026-12-12T02:41:36.545Z"
+      },
+      {
+        "id": "17",
+        "title": "KIN-017: Expose supported V4L2 camera controls safely",
+        "description": "Discover advertised camera modes and controls; expose resolution, frame rate, pixel format, auto/manual exposure, gain, exposure priority, white balance, and an explicit stable-rate preset only where supported.",
+        "details": "Never silently apply unsupported settings. Report requested, negotiated, and measured camera values distinctly. Investigate auto-exposure as a cause of the C920 15 FPS observation and record control state before/after any trials.",
+        "testStrategy": "Unit-test capability mapping and unsupported-control handling; compare v4l2 control/menu data against GUI options on the C920; verify selected values and measured capture FPS after changes.",
+        "status": "in-progress",
+        "dependencies": [
+          "5"
+        ],
+        "priority": "high",
+        "subtasks": [],
+        "updatedAt": "2026-12-15T21:23:44.801Z"
+      },
+      {
+        "id": "18",
+        "title": "KIN-018: Measure GUI and cursor responsiveness; benchmark integrated modes",
+        "description": "Instrument the live GUI and cursor path separately, then benchmark integrated CPU/GPU VIDEO/LIVE_STREAM, hand-only, hand+face, all modules, and preview on/off.",
+        "details": "Measure Qt event-loop p95/p99 delay (target <=16/50 ms), cursor update frequency (target smooth 60 Hz independent of capture), movement jitter, stationary drift, smoothing-induced delay, gesture activation latency, frame age, queue depth, latency percentiles, CPU/GPU and VRAM use. Attribute differences between isolated and end-to-end results and select backend from end-to-end evidence.",
+        "testStrategy": "Add deterministic trace tests for cursor frequency/jitter/drift and filter/gesture latency; run a repeatable integrated benchmark matrix with warmup and timed samples, recording hardware/runtime settings and all metrics.",
+        "status": "pending",
+        "dependencies": [
+          "7",
+          "8",
+          "9",
+          "13"
+        ],
+        "priority": "high",
+        "subtasks": []
+      },
+      {
+        "id": "19",
+        "title": "KIN-019: Build independent shared-stream preview overlays",
+        "description": "Deliver a low-latency preview from the existing single physical camera stream with independent rendering and complete hand/face/body visualization.",
+        "details": "Support both hand skeletons, facial mesh, body skeleton, landmark points/connections, handedness, gesture/confidence, raw/filtered cursor positions, independent overlay toggles, mirror and aspect-ratio controls. Avoid repeated JPEG/PNG/base64 encoding and keep preview scheduling independent from inference.",
+        "testStrategy": "Test overlay data transforms and toggles, frame/landmark coordinate alignment, single camera ownership, replace-latest behavior, and preview updates independent of inference cadence.",
+        "status": "in-progress",
+        "dependencies": [
+          "5",
+          "10",
+          "13"
+        ],
+        "priority": "high",
+        "subtasks": [],
+        "updatedAt": "2026-12-15T21:04:58.933Z"
+      },
+      {
+        "id": "20",
+        "title": "KIN-020: Validate sustained tracking resource stability",
+        "description": "Run a 15-minute tracking session with preview and all tracking modules enabled; monitor resource use and latency degradation.",
+        "details": "Record RAM, VRAM, CPU/GPU utilization, queue depth, frame age, capture/tracking FPS and latency over the full run. Investigate growth, drops or degradation; preserve timestamped logs and summarize start/end and windowed metrics.",
+        "testStrategy": "Repeat on the target KDE Plasma Wayland desktop and available camera/GPU; report environment, warmup, sample interval, failures and limitations. Do not mark complete without the sustained run evidence.",
+        "status": "pending",
+        "dependencies": [
+          "11",
+          "17",
+          "18",
+          "19"
+        ],
+        "priority": "high",
+        "subtasks": []
+      },
+      {
+        "id": "21",
+        "title": "KIN-021: Complete hardware and user acceptance on KDE Plasma Wayland",
+        "description": "Perform actual KDE Plasma Wayland usability acceptance, including multi-monitor cursor behavior, physical cursor feel, gesture interpretation, and application usability.",
+        "details": "Capture actual application screenshots and review them; perform at least one visual refinement iteration covering layout, typography, spacing, control consistency, resizing, and hierarchy. Verify navigation/settings responsiveness, preview and overlays, close/reopen, cursor movement across monitors, gesture activation and emergency stop. Keep manual criteria explicitly open until the user verifies them; automated tests and screenshots alone are not sufficient acceptance evidence.",
+        "testStrategy": "Record manual observations on the actual desktop and attach screenshot/review evidence plus user verification status. Keep this task pending/review until the user confirms hardware-dependent acceptance.",
+        "status": "pending",
+        "dependencies": [
+          "8",
+          "9",
+          "11",
+          "13",
+          "15",
+          "17",
+          "18",
+          "19",
+          "20"
+        ],
+        "priority": "high",
+        "subtasks": []
+      },
+      {
+        "id": "22",
+        "title": "P3-001: Reaction runtime and expression event interfaces",
+        "description": "Build the local reaction runtime on the existing FrameStream, tracking outputs and typed event bus. Extend face/body signals and define tested interfaces for reaction events, expressions, rules, effects, and service lifecycle.",
+        "details": "Do not open a second physical camera. Keep capture, inference, scheduling, compositing, UI and virtual output independent. Add bounded latest-frame semantics. Reconcile the paused Phase 2 dirty changes without resetting prior Task Master history.",
+        "testStrategy": "Contract/unit tests for typed signals, subscription lifecycle, latest-frame behavior, worker shutdown and exactly one physical camera open.",
+        "status": "done",
+        "dependencies": [
+          "10",
+          "14"
+        ],
+        "priority": "high",
+        "subtasks": [],
+        "updatedAt": "2026-12-15T22:24:54.979Z"
+      },
+      {
+        "id": "23",
+        "title": "P3-002: Selectable camera, audio and fused laughter detection",
+        "description": "Implement Camera Only, Audio Only and Camera + Audio laughter modes with temporal detection, calibration, hysteresis, cooldown, confidence and debouncing.",
+        "details": "Audio uses optional sounddevice capture through shared PipeWire/PulseAudio access and local MediaPipe AudioClassifier/YAMNet. Microphone and model remain off until user enables them. Camera + Audio may render immediate visual triggers from camera evidence without waiting for audio; later audio confirmation can enrich/cancel only effects that have not visibly committed. No raw audio retention or network transmission. Treat laughter as heuristic until human evaluation.",
+        "testStrategy": "Recorded and synthetic signal tests for smile/laughter distinction, temporal thresholds, all three modes, audio device errors, late/out-of-order audio scores, and confirmation that camera reactions are not held waiting for audio.",
+        "status": "done",
+        "dependencies": [
+          "22"
+        ],
+        "priority": "high",
+        "subtasks": [],
+        "updatedAt": "2026-12-15T22:28:45.275Z"
+      },
+      {
+        "id": "24",
+        "title": "P3-003: Declarative reaction rules, scheduler and emergency shortcut",
+        "description": "Implement persistent editable rules for hand/body gestures, expressions, sequences, combinations, sustained/manual/shortcut triggers and requested playback/retrigger modes.",
+        "details": "Implemented the versioned XDG rule store/scheduler, random selection, manual test path, disabled-by-default presets, trigger timing, immediate emergency cancellation, and profiles Desktop/Camera Only/Combined. GUI now offers a global shortcut through the XDG GlobalShortcuts portal and an emergency clean-output action. Automated coverage is included in the 103-test passing suite. Still open: manually approve/activate the desktop portal shortcut and verify its physical clean-output behavior.",
+        "testStrategy": "Test schema validation/migration, trigger modes, cooldown/retrigger, random deterministic injection, priority conflicts, emergency shortcut race behavior, cancellation and clean-output path.",
+        "status": "in-progress",
+        "dependencies": [
+          "22"
+        ],
+        "priority": "high",
+        "subtasks": [],
+        "updatedAt": "2026-12-15T23:07:17.315Z"
+      },
+      {
+        "id": "25",
+        "title": "P3-004: Local asset library and bounded asynchronous decode cache",
+        "description": "Build local import, metadata, thumbnails, tags/categories/favorites, collections, preview, replacement/deletion and missing-file handling for image/animation/video effects.",
+        "details": "Use XDG_DATA_HOME/kinetic/assets and a local manifest. Load/decode off the GUI thread. Set explicit RAM and VRAM cache budgets, LRU eviction and cache metrics; avoid unbounded decoded frames regardless of library size. Never require external meme APIs or internet for the bundled library. Provide original licensed demo effects and a random meme collection.",
+        "testStrategy": "Test file/folder imports, malformed/large/missing files, animation timing, cache RAM/VRAM budgets, LRU recency/eviction, asynchronous cancellation, metadata persistence and active-asset deletion.",
+        "status": "done",
+        "dependencies": [
+          "23"
+        ],
+        "priority": "high",
+        "subtasks": [],
+        "updatedAt": "2026-12-15T22:32:18.284Z"
+      },
+      {
+        "id": "26",
+        "title": "P3-005: Real-time CPU compositor with measured GPU evaluation",
+        "description": "Composite transparent PNG, GIF, animated WebP, local video and text, plus normalized transforms, layers, anchors, camera zoom/shake, color, blur and particles.",
+        "details": "Implemented CPU compositing for transparent/static/animated/video/text assets, normalized transform and anchor placement, opacity/scale/rotation/z-order, layers, zoom/shake/color/blur/particles, and smoothed attachment anchors. GPU evaluation on Intel i7-11700KF + RTX 3070: CPU 720p raw below timer resolution, one 320x220 overlay p95 0.95 ms, six overlays p95 4.48 ms; OpenCL blend+download p95 0.84 ms. CPU remains selected because the component microbenchmark does not establish end-to-end virtual-camera benefit. Automated suite passes; hardware output equivalence remains open until loopback is authorized.",
+        "testStrategy": "Pixel/geometry tests for alpha, opacity, placement, rotation, scaling, z-order, time progression, face/hand/body anchors, simultaneous layers, effect cancellation and CPU/GPU equivalence.",
+        "status": "in-progress",
+        "dependencies": [
+          "24"
+        ],
+        "priority": "high",
+        "subtasks": [],
+        "updatedAt": "2026-12-15T23:07:17.315Z"
+      },
+      {
+        "id": "27",
+        "title": "P3-006: Independent 1280x720 30 FPS virtual-camera service",
+        "description": "Implement device discovery, advertised format/resolution negotiation, independent output pacing, raw/processed output, status and recovery over v4l2loopback.",
+        "details": "Implemented independent 1280x720/30 output scheduling, newest-frame repeat, unique/repeat/drop counters, raw clean output, device discovery and recursion filtering. Mock-sink tests pass in the 103-test suite. Actual /dev/video10 is not present because v4l2loopback is not loaded. Exact authorized setup command is documented: sudo modprobe v4l2loopback devices=1 video_nr=10 card_label=\"Kinetic Virtual Camera\" exclusive_caps=1. User authorization is pending; OBS/Discord/Chromium compatibility and real FPS remain open.",
+        "testStrategy": "Mock-sink tests for format negotiation, 30 Hz pacing, repeats, counters, raw/processed paths, recovery, shutdown and recursion guard; hardware integration on the authorized loopback device and actual consumer applications.",
+        "status": "in-progress",
+        "dependencies": [
+          "25",
+          "19",
+          "5"
+        ],
+        "priority": "high",
+        "subtasks": [],
+        "updatedAt": "2026-12-15T23:07:17.315Z"
+      },
+      {
+        "id": "28",
+        "title": "P3-007: Reaction Studio GUI and visual editor",
+        "description": "Add a polished Reaction Studio to the Qt Quick application for preview, rules, assets, effects, calibration, timeline and virtual-camera controls.",
+        "details": "Reaction Studio now includes raw/processed camera preview, event timeline, live expression/blendshape calibration values, rule thresholds/manual tests, asset import/library, effect anchor/position/scale/opacity/rotation/duration/layer ordering editor, virtual-camera controls, and emergency stop. Reviewed actual KDE Plasma Wayland screenshots at 1280x820 and 960x640 and completed a visual refinement pass; artifacts: /tmp/kinetic-reaction-studio-phase3-final.png and /tmp/kinetic-reaction-studio-phase3-final-small.png. Ruff/Pyright/GUI tests pass. Manual drag/resize, portal shortcut operation and multi-monitor user acceptance remain open.",
+        "testStrategy": "Qt offscreen tests for state and rule editing plus actual application screenshot review and one refinement iteration; manually exercise drag/resize, keyboard shortcut, navigation and responsive settings.",
+        "status": "in-progress",
+        "dependencies": [
+          "23",
+          "24",
+          "25",
+          "26"
+        ],
+        "priority": "high",
+        "subtasks": [],
+        "updatedAt": "2026-12-15T23:07:17.315Z"
+      },
+      {
+        "id": "29",
+        "title": "P3-008: Responsiveness, output metrics and sustained end-to-end acceptance",
+        "description": "Instrument, benchmark and verify the full reaction/virtual-camera path, including the requested end-to-end laughter-to-random-meme acceptance sequence.",
+        "details": "Implemented Qt event-loop p95/p99, preview frame-age p95, compositor FPS/latency, trigger-to-first-visible latency (kept separate from inference and compositing), process RAM, GPU utilization/VRAM, virtual-camera unique/repeat/drop metrics, and bounded cache/queue counters. Automated laughter->random bundled asset->composite->expiry path is tested. CPU/GPU component benchmark is recorded in docs/phase3.md. Final local verification: Ruff clean; Pyright 0 errors; 103 pytest tests passed; uv build produced sdist+wheel (warning only: installed uv 0.13.15 exceeds project build-system pin <0.13.0). Hardware acceptance is still open: no loopback device loaded, no actual 30 FPS output or consumer test, no 15-minute all-modules session, and no physical laughter/user usability run.",
+        "testStrategy": "Unit/integration timing tests, actual GUI and loopback measurements, then explicit 15-minute hardware run. End-to-end: enable Camera Only laughter, detect laughter, choose random collection asset, render it, see it through loopback consumer, and verify automatic expiry to clean output. Test Audio Only and Camera + Audio separately; do not make automated tests substitute for physical usability acceptance.",
+        "status": "in-progress",
+        "dependencies": [
+          "26",
+          "27",
+          "28"
+        ],
+        "priority": "high",
+        "subtasks": [],
+        "updatedAt": "2026-12-15T23:07:17.315Z"
+      },
+      {
+        "id": "30",
+        "title": "P3-009: Documentation, CI and safe verified delivery",
+        "description": "Document Phase 3 use, local audio opt-in/privacy, asset/rule formats, Arch/CachyOS v4l2loopback setup, troubleshooting, metrics and acceptance limitations; commit and safely publish verified increments.",
+        "details": "Updated README and docs/phase3.md with setup, privacy, cache budgets, profiles, metrics, GPU benchmark, visual review evidence and hardware blockers. CI workflow runs lint/type/tests. Local final verification: uv run ruff check . passed; uv run pyright reported 0 errors/warnings/informationals; uv run pytest -q reported 103 passed; uv build built sdist and wheel with a version-pin warning (current uv 0.13.15 vs required <0.13.0). Public origin ownership/remotes/default branch verified as EmkaczLabs/kinetic, public, main; no Phase 3 commit/push has been made yet.",
+        "testStrategy": "Run Ruff, Pyright, all tests, build, GUI smoke tests, available local OBS/Discord/Chromium compatibility checks and CI. Audit every original criterion and leave unverified privileged/device/user acceptance open.",
+        "status": "in-progress",
+        "dependencies": [
+          "29"
+        ],
+        "priority": "medium",
+        "subtasks": [],
+        "updatedAt": "2026-12-15T23:07:17.315Z"
       }
     ],
     "metadata": {
       "version": "1.0.0",
-      "lastModified": "2026-12-12T02:41:36.545Z",
-      "taskCount": 16,
-      "completedCount": 16,
+      "lastModified": "2026-12-15T23:07:17.315Z",
+      "taskCount": 30,
+      "completedCount": 14,
       "tags": [
         "master"
       ]

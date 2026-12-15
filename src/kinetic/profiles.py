@@ -38,6 +38,8 @@ BUILTIN_PROFILES = (
     Profile("Media", "couch", "balanced", TrackingModules(True, True, False), False),
     Profile("Discord", "desk", "precision", TrackingModules(True, False, False), False),
     Profile("Custom", "desk", "balanced", TrackingModules(), False),
+    Profile("Camera Only", "auto", "balanced", TrackingModules(True, False, True, True, True), False),
+    Profile("Combined", "auto", "balanced", TrackingModules(True, True, True, True, True), False),
 )
 
 
@@ -53,6 +55,11 @@ class UserConfig:
 
 def config_directory() -> Path:
     base = Path(os.environ["XDG_CONFIG_HOME"]).expanduser() if os.environ.get("XDG_CONFIG_HOME") else Path.home() / ".config"
+    return base / "kinetic"
+
+
+def data_directory() -> Path:
+    base = Path(os.environ["XDG_DATA_HOME"]).expanduser() if os.environ.get("XDG_DATA_HOME") else Path.home() / ".local" / "share"
     return base / "kinetic"
 
 
@@ -78,6 +85,10 @@ class ProfileStore:
         profiles = [_profile_from_dict(item) for item in raw.get("profiles", [])]
         if not profiles:
             profiles = [_profile_from_dict(asdict(profile)) for profile in BUILTIN_PROFILES]
+        present = {profile.name for profile in profiles}
+        profiles.extend(
+            _profile_from_dict(asdict(profile)) for profile in BUILTIN_PROFILES if profile.name not in present
+        )
         config = UserConfig(raw.get("active_profile", "Desktop"), profiles)
         if config.active_profile not in {profile.name for profile in profiles}:
             raise ValueError(f"Unknown active profile in {self.path}: {config.active_profile}")

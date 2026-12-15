@@ -113,3 +113,25 @@ def test_profile_store_rejects_unknown_active_profile(tmp_path: Path):
     store.path.write_text('{"active_profile": "missing", "profiles": []}', encoding="utf-8")
     with pytest.raises(ValueError, match="Unknown active profile"):
         store.load()
+
+
+def test_existing_profile_config_migrates_new_camera_profiles_without_changing_user_profile(tmp_path: Path):
+    store = ProfileStore(tmp_path / "config.json")
+    store.path.parent.mkdir(parents=True, exist_ok=True)
+    store.path.write_text(
+        '{"active_profile":"Studio","profiles":[{"name":"Studio","mode":"couch",'
+        '"cursor_preset":"balanced","tracking":{"hands":false},"desktop_input_enabled":false}]}',
+        encoding="utf-8",
+    )
+
+    loaded = store.load()
+
+    studio = next(profile for profile in loaded.profiles if profile.name == "Studio")
+    camera = next(profile for profile in loaded.profiles if profile.name == "Camera Only")
+    combined = next(profile for profile in loaded.profiles if profile.name == "Combined")
+    assert loaded.active_profile == "Studio"
+    assert studio.mode == "couch" and not studio.tracking.hands
+    assert camera.tracking.face and camera.tracking.reactions and camera.tracking.virtual_camera
+    assert not camera.tracking.body and not camera.desktop_input_enabled
+    assert combined.tracking.body and combined.tracking.face and combined.tracking.reactions
+    assert not combined.desktop_input_enabled

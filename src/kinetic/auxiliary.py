@@ -33,6 +33,11 @@ class FaceSignals:
     head_nod: bool
     head_shake: bool
     experimental_laughter_score: float
+    surprise: float = 0.0
+    frown: float = 0.0
+    cheek_puff: float = 0.0
+    eyes_closed: float = 0.0
+    blendshapes: tuple[tuple[str, float], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -61,6 +66,9 @@ def face_signals(
     jaw = blend.get("jawOpen", 0.0)
     smile = (blend.get("mouthSmileLeft", 0.0) + blend.get("mouthSmileRight", 0.0)) / 2
     brow = max(blend.get("browInnerUp", 0.0), blend.get("browOuterUpLeft", 0.0), blend.get("browOuterUpRight", 0.0))
+    frown = max(blend.get("mouthFrownLeft", 0.0), blend.get("mouthFrownRight", 0.0))
+    surprise = max(blend.get("eyeWideLeft", 0.0), blend.get("eyeWideRight", 0.0), blend.get("browInnerUp", 0.0))
+    cheek_puff = blend.get("cheekPuff", 0.0)
 
     pitch: float | None = None
     yaw: float | None = None
@@ -103,6 +111,11 @@ def face_signals(
         head_nod=nod,
         head_shake=shake,
         experimental_laughter_score=laughter_score,
+        surprise=surprise,
+        frown=frown,
+        cheek_puff=cheek_puff,
+        eyes_closed=max(left_blink, right_blink),
+        blendshapes=tuple(sorted(blend.items())),
     )
 
 

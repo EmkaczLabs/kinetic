@@ -15,7 +15,29 @@ import numpy as np
 
 from .camera import CapturedFrame
 
-AssetKind = Literal["png", "gif", "video"]
+AssetKind = Literal["png", "gif", "webp", "video"]
+ReactionSource = Literal["gesture", "expression", "body", "audio", "manual", "shortcut"]
+ReactionPhase = Literal["start", "update", "end", "manual"]
+
+
+@dataclass(frozen=True)
+class ReactionEvent:
+    """Immutable typed signal delivered from tracking to the reaction scheduler."""
+
+    name: str
+    source: ReactionSource
+    phase: ReactionPhase
+    timestamp: float
+    confidence: float = 1.0
+    metadata: tuple[tuple[str, str], ...] = ()
+
+    def __post_init__(self) -> None:
+        if not self.name:
+            raise ValueError("reaction events require a name")
+        if self.timestamp < 0:
+            raise ValueError("reaction event timestamps cannot be negative")
+        if not 0 <= self.confidence <= 1:
+            raise ValueError("reaction confidence must be between 0 and 1")
 
 
 @dataclass(frozen=True)

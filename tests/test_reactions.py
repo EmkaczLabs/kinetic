@@ -5,6 +5,7 @@ from kinetic.reactions import (
     ActiveOverlay,
     FaceAnchor,
     OverlayAsset,
+    ReactionEvent,
     ReactionInput,
     ReactionRule,
 )
@@ -21,3 +22,9 @@ def test_reaction_contract_describes_assets_gestures_anchors_zoom_and_sound(tmp_
     assert item.gestures == (rule.gesture,)
     assert active.anchor == item.face_anchors[0]
     assert rule.sound == tmp_path / "pop.ogg"
+
+
+def test_typed_reaction_event_validates_confidence_and_source() -> None:
+    event = ReactionEvent("laughter", "expression", "start", 1.5, 0.9)
+    assert event.source == "expression"
+    assert event.confidence == 0.9

@@ -37,6 +37,7 @@ class GestureEvent:
     kind: EventKind
     confidence: float
     timestamp: float
+    activation_latency: float = 0.0
 
 
 DEFAULT_RULES = (
@@ -99,10 +100,11 @@ class GestureEngine:
                 rule, value = winner
                 desired = rule.name
                 self._active[hand_id] = desired
-                events.append(GestureEvent(hand_id, desired, "start", value, t))
                 trigger_key = (hand_id, desired)
+                activation_latency = max(0.0, t - self._pending_since.pop(trigger_key, t))
+                events.append(GestureEvent(hand_id, desired, "start", value, t, activation_latency))
                 if t - self._last_trigger.get(trigger_key, -math.inf) >= rule.cooldown:
-                    events.append(GestureEvent(hand_id, desired, "trigger", value, t))
+                    events.append(GestureEvent(hand_id, desired, "trigger", value, t, activation_latency))
                     self._last_trigger[trigger_key] = t
         elif winner is not None and desired is not None:
             events.append(GestureEvent(hand_id, desired, "update", winner[1], t))

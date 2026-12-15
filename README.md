@@ -187,6 +187,34 @@ uv run kinetic --camera /dev/v4l/by-id/usb-Insta360_Insta360_Link_2C_Pro-video-i
 The `/dev/v4l/by-id/...` path is best: `/dev/videoN` numbers can change when
 you replug the camera.
 
+## Reaction Studio and virtual camera
+
+Launch the native studio with:
+
+```sh
+uv run kinetic --gui
+```
+
+Open **Reaction Studio** for raw or composed preview, local reaction rules,
+the asset library, laughter detection mode, and virtual-camera controls.
+Reaction presets start disabled. Camera processing and bundled demo assets are
+local; microphone analysis starts disabled and must be explicitly enabled. To
+install the optional audio capture dependency, run `uv sync --extra audio`.
+
+Virtual-camera output is paced separately at 1280×720 and 30 FPS. When the
+physical camera supplies fewer frames, Kinetic repeats its latest frame. On Arch
+or CachyOS, install `v4l2loopback-dkms` and headers for the running kernel if
+the module is missing. To create `/dev/video10` for one session:
+
+```sh
+sudo modprobe v4l2loopback devices=1 video_nr=10 card_label="Kinetic Virtual Camera" exclusive_caps=1
+```
+
+Then choose `/dev/video10` in Reaction Studio. Kinetic does not load the module
+or change system configuration itself. See [the Phase 3 guide](docs/phase3.md)
+for troubleshooting and the outstanding OBS, Discord and Chromium acceptance
+checks.
+
 A camera serves one program at a time. To use the camera in OBS at the same
 time, start the OBS Virtual Camera and run with `--camera /dev/video9` (or
 whatever number `--list-cameras` shows for it).

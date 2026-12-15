@@ -27,6 +27,18 @@ def process_cpu_percent(previous: int | None, current: int | None, elapsed: floa
     return max(0.0, (current - previous) / elapsed / os.sysconf("SC_CLK_TCK") * 100)
 
 
+def process_resident_memory_mb(status_path: str = "/proc/self/status") -> float | None:
+    """Return resident set size in MiB on Linux."""
+    try:
+        with open(status_path, encoding="utf-8") as status_file:
+            for line in status_file:
+                if line.startswith("VmRSS:"):
+                    return float(line.split()[1]) / 1024
+    except (OSError, ValueError, IndexError):
+        return None
+    return None
+
+
 def percentile(values: list[float], quantile: float) -> float:
     """Return the nearest-rank percentile, with the highest rank at p99 for small samples."""
     if not values:
@@ -43,9 +55,11 @@ def parse_nvidia_smi_utilization(output: str, returncode: int = 0) -> float | No
     if returncode != 0:
         return None
     for line in output.splitlines():
-        value = line.strip()
-        if value.isdigit():
+        value = line.split(",", maxsplit=1)[0].strip()
+        try:
             return float(value)
+        except ValueError:
+            continue
     return None
 
 
@@ -57,6 +71,7 @@ class GpuUtilizationSampler:
         self._stop = threading.Event()
         self._lock = threading.Lock()
         self._value: float | None = None
+        self._memory_mb: float | None = None
         self._thread: threading.Thread | None = None
         if self._command:
             self._thread = threading.Thread(target=self._run, name="kinetic-gpu-metrics", daemon=True)
@@ -67,26 +82,46 @@ class GpuUtilizationSampler:
         with self._lock:
             return self._value
 
+    @property
+    def memory_used_mb(self) -> float | None:
+        with self._lock:
+            return self._memory_mb
+
     def _run(self) -> None:
         assert self._command is not None
         while not self._stop.is_set():
             value = None
             try:
                 result = subprocess.run(
-                    [self._command, "--query-gpu=utilization.gpu", "--format=csv,noheader,nounits"],
+                    [self._command, "--query-gpu=utilization.gpu,memory.used", "--format=csv,noheader,nounits"],
                     capture_output=True,
                     text=True,
                     timeout=1.0,
                     check=False,
                 )
                 value = parse_nvidia_smi_utilization(result.stdout, result.returncode)
+                memory = parse_nvidia_smi_memory(result.stdout, result.returncode)
             except (OSError, subprocess.TimeoutExpired, IndexError):
-                pass
+                memory = None
             with self._lock:
                 self._value = value
+                self._memory_mb = memory
             self._stop.wait(1.0)
 
     def close(self) -> None:
         self._stop.set()
         if self._thread is not None:
             self._thread.join(timeout=1.5)
+
+
+def parse_nvidia_smi_memory(output: str, returncode: int = 0) -> float | None:
+    if returncode != 0:
+        return None
+    first_line = next(iter(output.splitlines()), "")
+    columns = first_line.split(",")
+    if len(columns) < 2:
+        return None
+    try:
+        return float(columns[1].strip())
+    except ValueError:
+        return None

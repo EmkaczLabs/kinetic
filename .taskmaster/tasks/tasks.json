@@ -381,9 +381,9 @@
         "id": "20",
         "title": "KIN-020: Validate sustained tracking resource stability",
         "description": "Run a 15-minute tracking session with preview and all tracking modules enabled; monitor resource use and latency degradation.",
-        "details": "Record RAM, VRAM, CPU/GPU utilization, queue depth, frame age, capture/tracking FPS and latency over the full run. Investigate growth, drops or degradation; preserve timestamped logs and summarize start/end and windowed metrics.",
+        "details": "Completed the actual 15-minute KDE Plasma Wayland run on the C920 with the Combined profile, preview, hands/body/face/reaction runtime enabled, microphone off. 901 one-second telemetry samples in /tmp/kinetic-sustain-15m-final.csv. After the first ten seconds: capture/tracking averaged 15.03 FPS (ranges 14.98-15.10 / 14.83-15.35), Qt event-loop p95 0.47-0.63 ms and p99 0.73-0.91 ms, preview-age p95 12.98-16.27 ms, compositor 30 FPS, RSS 609.55-623.34 MiB, VRAM 731-795 MiB, CPU 42.97-47.03% of one logical core, GPU 13-39%, queue depths zero. Startup p99 peaked 128.42 ms in first three seconds. No v4l2loopback device was available, so this is tracking/preview/reaction evidence only; real virtual-camera acceptance remains in P3 tasks.",
         "testStrategy": "Repeat on the target KDE Plasma Wayland desktop and available camera/GPU; report environment, warmup, sample interval, failures and limitations. Do not mark complete without the sustained run evidence.",
-        "status": "pending",
+        "status": "done",
         "dependencies": [
           "11",
           "17",
@@ -391,7 +391,8 @@
           "19"
         ],
         "priority": "high",
-        "subtasks": []
+        "subtasks": [],
+        "updatedAt": "2026-12-15T23:54:40.289Z"
       },
       {
         "id": "21",
@@ -538,7 +539,7 @@
         "id": "30",
         "title": "P3-009: Documentation, CI and safe verified delivery",
         "description": "Document Phase 3 use, local audio opt-in/privacy, asset/rule formats, Arch/CachyOS v4l2loopback setup, troubleshooting, metrics and acceptance limitations; commit and safely publish verified increments.",
-        "details": "README and docs/phase3.md cover setup, privacy, cache budgets, profiles, metrics, GPU benchmark, visual review, 15-minute tracking evidence and hardware blockers. GitHub Actions for b613d6a, 0966ab8, c9b6efd and 834cb84 passed. Local verification on current tree: Ruff clean, Pyright 0 errors/warnings/informationals, 105 tests passed, uv build produced sdist+wheel with only the installed uv 0.13.15 vs project pin <0.13.0 warning. Commits b613d6a, 0966ab8, c9b6efd and 834cb84 were pushed to public origin EmkaczLabs/kinetic; no changes were sent upstream. Remaining manual/device acceptance is tracked in P3 tasks 24,27,29.",
+        "details": "README and docs/phase3.md cover setup, privacy, cache budgets, profiles, metrics, GPU benchmark, visual review, 15-minute tracking evidence and hardware blockers. GitHub Actions for b613d6a, 0966ab8, c9b6efd and 834cb84 passed. Local verification on current tree: Ruff clean, Pyright 0 errors/warnings/informationals, 105 tests passed, uv build produced sdist+wheel with only the installed uv 0.13.15 vs project pin <0.13.0 warning. Commits b613d6a, 0966ab8, c9b6efd, 834cb84 and 4f39e48 were pushed to public origin EmkaczLabs/kinetic; no changes were sent upstream. Remaining manual/device acceptance is tracked in P3 tasks 24,27,29.",
         "testStrategy": "Run Ruff, Pyright, all tests, build, GUI smoke tests, available local OBS/Discord/Chromium compatibility checks and CI. Audit every original criterion and leave unverified privileged/device/user acceptance open.",
         "status": "in-progress",
         "dependencies": [
@@ -546,14 +547,14 @@
         ],
         "priority": "medium",
         "subtasks": [],
-        "updatedAt": "2026-12-15T23:54:10.285Z"
+        "updatedAt": "2026-12-15T23:54:40.289Z"
       }
     ],
     "metadata": {
       "version": "1.0.0",
-      "lastModified": "2026-12-15T23:54:10.285Z",
+      "lastModified": "2026-12-15T23:54:40.289Z",
       "taskCount": 30,
-      "completedCount": 14,
+      "completedCount": 15,
       "tags": [
         "master"
       ]

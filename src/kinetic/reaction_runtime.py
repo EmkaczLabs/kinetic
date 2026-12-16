@@ -6,6 +6,7 @@ import logging
 import queue
 import threading
 import time
+from collections import Counter, deque
 from collections.abc import Callable
 from concurrent.futures import Future
 from dataclasses import asdict, replace
@@ -73,7 +74,36 @@ class ReactionRuntime:
         self._compose_latencies: list[float] = []
         self._output_count = 0
         self._output_times: list[float] = []
+        self._last_vcam_diagnostic_at = 0.0
         self._error = ""
+        self._diagnostic_lock = threading.Lock()
+        self._pipeline_counts: Counter[str] = Counter()
+        self._pipeline_recent: deque[dict[str, object]] = deque(maxlen=64)
+        self._compose_frames = 0
+        self._last_rendered_layers: tuple[dict[str, object], ...] = ()
+        self._last_skipped_layers: tuple[dict[str, object], ...] = ()
+        self._last_render_signature: tuple[str, ...] = ()
+        self._last_skip_signature: tuple[str, ...] = ()
+
+    def _record_pipeline(
+        self,
+        stage: str,
+        *,
+        status: str = "ok",
+        command: EffectCommand | None = None,
+        asset_id: str | None = None,
+        detail: str = "",
+    ) -> None:
+        record: dict[str, object] = {"time": time.strftime("%H:%M:%S"), "stage": stage, "status": status}
+        if command is not None:
+            record.update({"rule_id": command.rule_id, "action": command.action, "asset_id": command.asset_id or ""})
+        if asset_id:
+            record["asset_id"] = asset_id
+        if detail:
+            record["detail"] = detail
+        with self._diagnostic_lock:
+            self._pipeline_counts[f"{stage}:{status}"] += 1
+            self._pipeline_recent.append(record)
 
     @property
     def enabled(self) -> bool:
@@ -133,6 +163,8 @@ class ReactionRuntime:
     def publish(self, event: ReactionEvent) -> None:
         if self._enabled:
             self.engine.publish(event)
+        else:
+            self._record_pipeline("event", status="rejected", detail=f"{event.name} rejected because reactions are globally disabled")
 
     def set_rule_enabled(self, rule_id: str, enabled: bool) -> None:
         rule = self.rules[rule_id]
@@ -158,7 +190,10 @@ class ReactionRuntime:
 
     def test_rule(self, rule_id: str) -> None:
         if self._enabled:
+            self._record_pipeline("manual_test", status="requested", detail=f"rule_id={rule_id}")
             self.engine.manual_test(rule_id)
+        else:
+            self._record_pipeline("manual_test", status="rejected", detail="reactions are globally disabled")
 
     def set_enabled(self, enabled: bool) -> None:
         self._enabled = enabled
@@ -172,13 +207,17 @@ class ReactionRuntime:
         if command.action == "cancel_all":
             # Emergency cancellation cannot be delayed behind the bounded event queue.
             self.compositor.apply_command(command)
+            self._record_pipeline("command", status="applied", command=command, detail="emergency cancellation applied immediately")
             return
         if not self._enabled:
+            self._record_pipeline("command", status="rejected", command=command, detail="reactions are globally disabled")
             return
         try:
             self._commands.put_nowait(command)
+            self._record_pipeline("command", status="queued", command=command)
         except queue.Full:
             self._error = "Reaction command queue full; the latest reaction was dropped."
+            self._record_pipeline("command", status="rejected", command=command, detail="command queue full")
 
     def _resolve_assets(self) -> None:
         pending = []
@@ -191,12 +230,16 @@ class ReactionRuntime:
             try:
                 asset = future.result()
                 self._apply(command, {asset.asset_id: asset})
-            except Exception as exc:  # noqa: BLE001 - async asset failures are surfaced to the GUI.
+                self._record_pipeline("asset", status="decoded", command=command, asset_id=asset.asset_id, detail=f"{asset.width}x{asset.height}, {len(asset.frames)} frames")
+            except Exception as exc:
                 self._error = f"Could not load reaction asset: {exc}"
+                logger.exception("Could not load reaction asset %s", command.asset_id)
+                self._record_pipeline("asset", status="failed", command=command, asset_id=command.asset_id, detail=str(exc))
         self._pending_assets = pending
 
     def _apply(self, command: EffectCommand, decoded: dict[str, DecodedAsset] | None = None) -> None:
         self.compositor.apply_command(command, decoded)
+        self._record_pipeline("compositor", status="command_applied", command=command, detail=f"active_effects={len(self.compositor.active)}")
 
     def _drain_commands(self) -> None:
         while True:
@@ -206,15 +249,21 @@ class ReactionRuntime:
                 return
             if not self._enabled:
                 continue
+            self._record_pipeline("command", status="delivered", command=command)
             if command.action == "start" and command.asset_id:
                 try:
                     future = self.assets.load_async(command.asset_id)
                     if future.done():
-                        self._apply(command, {command.asset_id: future.result()})
+                        asset = future.result()
+                        self._apply(command, {command.asset_id: asset})
+                        self._record_pipeline("asset", status="decoded", command=command, asset_id=command.asset_id, detail=f"{asset.width}x{asset.height}, {len(asset.frames)} frames")
                     else:
                         self._pending_assets.append((command, future))
-                except Exception as exc:  # noqa: BLE001 - report invalid references without breaking frames.
+                        self._record_pipeline("asset", status="loading", command=command, asset_id=command.asset_id)
+                except Exception as exc:
                     self._error = f"Could not load reaction asset: {exc}"
+                    logger.exception("Could not start reaction asset load for %s", command.asset_id)
+                    self._record_pipeline("asset", status="failed", command=command, asset_id=command.asset_id, detail=str(exc))
             else:
                 self._apply(command)
 
@@ -228,13 +277,41 @@ class ReactionRuntime:
                 frame, captured_at, anchors = self._latest_frame, self._latest_timestamp, self._latest_anchors
             if frame is not None:
                 if self._enabled:
-                    result = self.compositor.compose(frame, anchors, timestamp=time.monotonic())
-                    output = result.frame
-                    self._last_compose_ms = result.compositing_ms
-                    self._compose_latencies.append(result.compositing_ms)
-                    self._compose_latencies = self._compose_latencies[-2048:]
-                    self._trigger_latencies.extend(result.trigger_to_visible_ms)
-                    self._trigger_latencies = self._trigger_latencies[-2048:]
+                    try:
+                        result = self.compositor.compose(frame, anchors, timestamp=time.monotonic())
+                        output = result.frame
+                        self._last_compose_ms = result.compositing_ms
+                        self._compose_latencies.append(result.compositing_ms)
+                        self._compose_latencies = self._compose_latencies[-2048:]
+                        self._trigger_latencies.extend(result.trigger_to_visible_ms)
+                        self._trigger_latencies = self._trigger_latencies[-2048:]
+                        self._compose_frames += 1
+                        self._last_rendered_layers = tuple(
+                            {"id": effect.id, "rule_id": effect.rule_id, "kind": effect.spec.kind, "layer": effect.spec.layer}
+                            for effect in self.compositor.active if effect.id in result.rendered_effect_ids
+                        )
+                        self._last_skipped_layers = tuple(
+                            {"id": effect_id, "reason": reason}
+                            for effect_id, reason in result.skipped_effects
+                        )
+                        if result.rendered_effect_ids != self._last_render_signature:
+                            self._last_render_signature = result.rendered_effect_ids
+                            if result.rendered_effect_ids:
+                                detail = ", ".join(f"{item['rule_id']}/{item['kind']}" for item in self._last_rendered_layers)
+                                self._record_pipeline("render", status="layers_rendered", detail=detail)
+                        if result.skipped_effects:
+                            current_skips = tuple(f"{effect_id}:{reason}" for effect_id, reason in result.skipped_effects)
+                            if current_skips != self._last_skip_signature:
+                                self._last_skip_signature = current_skips
+                                self._record_pipeline("render", status="layer_skipped", detail="; ".join(current_skips))
+                        else:
+                            self._last_skip_signature = ()
+                    except Exception as exc:
+                        self._error = f"Reaction compositor failed: {exc}"
+                        logger.exception("Reaction compositor failed while composing a camera frame")
+                        self._record_pipeline("render", status="failed", detail=str(exc))
+                        output = frame
+                        self._last_compose_ms = 0.0
                 else:
                     output = frame
                     self._last_compose_ms = 0.0
@@ -242,6 +319,13 @@ class ReactionRuntime:
                 output_sink = self._output
                 if output_sink is not None:
                     output_sink.submit(output, captured_at)
+                    now = time.monotonic()
+                    if now - self._last_vcam_diagnostic_at >= 1.0:
+                        self._last_vcam_diagnostic_at = now
+                        self._record_pipeline(
+                            "virtual_camera", status="frame_submitted",
+                            detail=f"device={output_sink.device}, writes={output_sink.stats().writes}",
+                        )
                 self._output_count += 1
                 self._output_times.append(time.monotonic())
                 self._output_times = self._output_times[-300:]
@@ -256,6 +340,8 @@ class ReactionRuntime:
         sink = self._output.stats() if self._output else None
         duration = self._output_times[-1] - self._output_times[0] if len(self._output_times) > 1 else 0
         compositor_fps = (len(self._output_times) - 1) / duration if duration > 0 else 0.0
+        with self._diagnostic_lock:
+            pipeline = {"counts": dict(self._pipeline_counts), "recent": list(self._pipeline_recent)}
         return {
             "compositor_fps": compositor_fps,
             "compositing_ms": self._last_compose_ms,
@@ -268,6 +354,25 @@ class ReactionRuntime:
             "event_queue_depth": self.engine._queue.qsize(),
             "pending_asset_loads": len(self._pending_assets),
             "reactions_enabled": self._enabled,
+            "diagnostics": {
+                **pipeline,
+                "engine": self.engine.diagnostics,
+                "compose_frames": self._compose_frames,
+                "active_effects": [
+                    {
+                        "id": effect.id,
+                        "rule_id": effect.rule_id,
+                        "kind": effect.spec.kind,
+                        "layer": effect.spec.layer,
+                        "asset_id": effect.spec.asset_id or "",
+                        "asset_decoded": effect.asset is not None,
+                        "expires_in_ms": max(0.0, effect.expires_at - time.monotonic()) * 1000,
+                    }
+                    for effect in self.compositor.active
+                ],
+                "rendered_layers": list(self._last_rendered_layers),
+                "skipped_layers": list(self._last_skipped_layers),
+            },
         }
 
     def close(self) -> None:

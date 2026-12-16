@@ -2,7 +2,7 @@
   "master": {
     "tasks": [
       {
-        "id": "1",
+        "id": 1,
         "title": "KIN-001: Create and initialize the public Kinetic repository",
         "description": "Create EmkaczLabs/kinetic as a public independent repository, preserve WayHand history, configure origin/upstream and main, and push the initial state before implementation. Never push to upstream or overwrite history.",
         "details": "Acceptance: public owner EmkaczLabs/kinetic; initial main history is preserved; origin=https://github.com/EmkaczLabs/kinetic.git; upstream=https://github.com/MarlenaMakosza/wayhand; default branch main. Verification evidence: repository created after confirming it did not exist; gh repo view confirmed public/owner; remotes checked; initial main push completed. Commit e337fa0 is the first implementation commit on the migrated history.",
@@ -14,7 +14,7 @@
         "updatedAt": "2026-12-12T01:21:54.843Z"
       },
       {
-        "id": "2",
+        "id": 2,
         "title": "KIN-002: Rebrand package, CLI, metadata and documentation",
         "description": "Rebrand the project as Kinetic: Python package kinetic, primary CLI uv run kinetic, legacy uv run wayhand alias, GUI command target uv run kinetic --gui, XDG config at ~/.config/kinetic/, repository identity and exact description. Preserve MIT copyright and upstream attribution.",
         "details": "Current verified increment: package moved to src/kinetic; kinetic and wayhand console scripts work; app labels and README use Kinetic; CONFIG_DIR resolves XDG config location; Phase 1 GUI remains not implemented and must be added after tracking foundation. Evidence: uv build succeeded; both --help commands succeeded; README states GUI/reactive output are planned. Commit e337fa0.",
@@ -28,7 +28,7 @@
         "updatedAt": "2026-12-12T01:23:12.880Z"
       },
       {
-        "id": "3",
+        "id": 3,
         "title": "KIN-003: Configure CI quality checks",
         "description": "Add GitHub Actions for automated linting, type checking and tests.",
         "details": "Workflow .github/workflows/ci.yml runs locked uv sync, Ruff, Pyright and pytest for main pushes and pull requests. It installs libegl1 for PySide6 offscreen tests and libgles2 for MediaPipe. Verified successful GitHub Actions run 48920582262 on commit 8153b5ff1fcd10f522fd60c86a36a1b3c7d3456d: sync, Ruff, Pyright and pytest all passed. Earlier runs before native runtime packages failed during collection/runtime; fixed and rerun successfully.",
@@ -42,7 +42,7 @@
         "updatedAt": "2026-12-12T01:23:12.881Z"
       },
       {
-        "id": "4",
+        "id": 4,
         "title": "KIN-004: Complete repository audit and measured baseline",
         "description": "Audit capture/buffering, actual camera mode/FPS, blocking work, MediaPipe configuration, frame copies, cursor smoothing/acceleration, gesture transitions, relative rounding, tracking loss/reacquisition, and uinput dispatch. Establish a baseline with evidence.",
         "details": "Existing code audit: single-threaded capture/inference; OpenCV requests 1280x720/60 MJPG without confirming negotiation; pose model initialized unconditionally; frame BGR->RGB conversion and MediaPipe calls block the main loop; cursor uses timestamped OneEuro plus relative accel/subpixel remainder; lost() releases mouse buttons and reanchors; uinput move emits relative events. Hardware observed: Logitech C920 on /dev/video0; advertises MJPEG 640x480@30 and 1280x720@30, not 60; YUYV 640x480@30 and 1280x720 max 10 per advertised modes. Two v4l2-ctl stream runs reported unstable ~9-15 fps at 640x480 MJPEG and ~15.5 fps at 1280x720 MJPEG, without inference; no motion-to-screen measurement. Need controlled rerun and app baseline.",
@@ -56,7 +56,7 @@
         "updatedAt": "2026-12-12T01:31:51.383Z"
       },
       {
-        "id": "5",
+        "id": 5,
         "title": "KIN-005: Build bounded low-latency camera pipeline",
         "description": "Dedicated capture worker; one shared physical session; latest-frame-only bounded buffer; monotonic timestamps; explicit ownership; minimal copies; independent inference/rendering; disconnect recovery; actual negotiated settings.",
         "details": "Verified implementation: dedicated LatestFrameCamera capture worker with one latest-frame slot, monotonic read-completion timestamps, immutable published arrays, sequence/drop accounting, negotiated resolution/FPS/FourCC, mode enumeration, disconnect retry, lock-protected capture replacement and shutdown. Tests cover latest-only behavior, immutable image ownership, disconnect/recovery and worker close. Physical C920 capture runs confirmed ~15 FPS in current auto-exposure lighting at requested 1280x720/30; MJPEG and YUYV supported modes were evaluated and the original camera setting restored. Evidence: uv run pytest -q (22 passed); Ruff and Pyright pass; docs/performance-baseline.md.",
@@ -70,7 +70,7 @@
         "updatedAt": "2026-12-12T01:36:38.146Z"
       },
       {
-        "id": "6",
+        "id": 6,
         "title": "KIN-006: Evaluate V4L2 modes and MediaPipe backends",
         "description": "Enumerate modes and compare MJPEG/uncompressed at supported 640x480 and 1280x720 rates; evaluate synchronous VIDEO, LIVE_STREAM, CPU and only genuinely supported GPU. Avoid unsupported modes and skip unnecessary pose inference.",
         "details": "Completed backend and V4L2 evaluation on MediaPipe 1.1.1 / Logitech C920 / RTX 3070. The camera advertises MJPEG 640x480@30 and 1280x720@30; YUYV 640x480@30 and 1280x720@10; 1280x720@60 is unsupported and not forced. Capture-only trials and actual lighting-limited ~15 FPS are in docs/performance-baseline.md. Runtime accepted VIDEO/LIVE_STREAM and CPU/GPU. Isolated 120-call VIDEO benchmark: CPU 94.9 calls/s, inference p50/p95/p99 8.08/10.20/10.47 ms; GPU 205.8 calls/s, 3.01/4.05/4.52 ms. Paced LIVE_STREAM returned 60/60 callbacks at ~14-15 FPS with no drops; integrated 8s dry-runs stayed camera-paced with no unreturned requests. Forced desk + no-presence skips pose initialization/inference. GPU emitted unresolved TensorFlow Lite multiple-write synchronization warning; it is opt-in and CPU remains recommended/default. Physical motion-to-screen not measured. Verification: Ruff, Pyright (0 errors), pytest (22 passed), uv build succeeded; docs contain reproducible commands and limitations.",
@@ -85,7 +85,7 @@
         "updatedAt": "2026-12-12T01:45:44.067Z"
       },
       {
-        "id": "7",
+        "id": 7,
         "title": "KIN-007: Complete latency and utilization instrumentation",
         "description": "Measure capture/inference FPS, frame age, inference and processing latency, software capture-to-uinput estimate, p50/p95/p99, dropped frames, and CPU/GPU utilization when measurable; label physical latency separately.",
         "details": "Verified --metrics reports measured camera/inference rates, read-return-to-processing queue residence, hand/pose inference, processing and software read-to-input-submission percentiles, dropped frames, pending/replaced async results, process CPU as % of one logical core and device-wide NVIDIA GPU utilization from a background sampler. Percentile/counter/resource helpers have unit tests. Hardware evidence in docs/performance-baseline.md; physical sensor/frame age, GPU attribution and motion-to-screen latency are explicitly unavailable/not measured. Ruff, Pyright and 22 tests pass.",
@@ -99,7 +99,7 @@
         "updatedAt": "2026-12-12T01:37:46.816Z"
       },
       {
-        "id": "8",
+        "id": 8,
         "title": "KIN-008: Improve cursor movement quality",
         "description": "Implement/select raw, improved One Euro, EMA, adaptive Kalman, bounded prediction; timestamp-aware adaptive smoothing, palm stability, dead zones, acceleration, outlier protection, identity/reacquisition, optional bounded interpolation; evaluate relative/absolute/hybrid mapping; retain relative and multi-monitor Wayland support; control region, clutch, presets.",
         "details": "Implemented timestamp-aware selectable raw, One Euro, EMA and scalar Kalman filters; precision/balanced/responsive/raw/custom presets; configurable normalized control region, deadzone, landmark-speed outlier bound, subpixel remainder and optional capped prediction. Existing relative uinput mapping and fist clutch remain; loss resets filters and reanchors on reacquisition. Synthetic 60 Hz filter comparison is documented in docs/performance-baseline.md (jitter RMS and step response), along with rationale for retaining relative mapping and limits of absolute mapping without desktop layout. Tests cover filter behavior/reset, prediction cap, preset validity, outlier bounds, deadzone, region clamp, reacquisition and subpixel accumulation. Evidence: Ruff clean, Pyright 0 errors, 35 tests pass, uv build succeeds; 7-second CPU LIVE_STREAM raw-preset C920 dry-run at ~15 FPS, zero drops/unreturned callbacks, no pose inference. Physical cursor movement/feel and motion-to-screen latency were not tested.",
@@ -114,7 +114,7 @@
         "updatedAt": "2026-12-15T21:01:51.011Z"
       },
       {
-        "id": "9",
+        "id": 9,
         "title": "KIN-009: Refactor gesture recognition with safe lifecycle",
         "description": "Extensible gesture registry with confidence, hysteresis, thresholds, hold/cooldown, start/update/end/trigger, conflict resolution, tracking loss recovery, both hands; implement listed hand gestures/swipes; avoid click jumps and accidental clicks; guarantee key/button release.",
         "details": "Added gesture_engine.py with configurable confidence/hysteresis/hold/cooldown/priority rules and start/update/end/trigger events. Pose classifier recognizes open palm, fist, index/middle pinch, peace, pointing, middle finger and thumbs up/down; per-hand temporal histories detect bounded directional swipes. MediaPipe now requests two hands, retains handedness and the app updates recognition state per hand. Cursor still uses the primary hand; existing mouse controller adds 50 ms pinch hold and 150 ms cooldown while preserving release hysteresis, settle delay and no-motion click test. Tracking loss and shutdown emit gesture end and release held mouse buttons; cleanup attempts all independent closes after an exception. Documentation: docs/gesture-engine.md. Verification: Ruff clean, Pyright 0, 47 tests pass, wheel builds; 6-second C920 CPU LIVE_STREAM dry-run at ~15 FPS, no dropped/unreturned callbacks or pose inference. Keyboard action injection is not implemented yet and its held-key release will be verified with KIN-012.",
@@ -128,10 +128,10 @@
         "updatedAt": "2026-12-15T21:01:51.029Z"
       },
       {
-        "id": "10",
+        "id": 10,
         "title": "KIN-010: Add independently scheduled face and body modules",
         "description": "Add configurable Face Landmarker, blendshapes, head pose, eye/mouth openness, smile/wink/brow, nod/shake, experimental visual laughter and body pose; schedule independently; no emotion inference; microphone laughter remains a future optional local interface.",
-        "details": "Implemented optional local Face Landmarker with landmarks, blendshapes, facial transformation matrix, eye/mouth openness, smile blendshape measurement, wink, eyebrow raise, head pitch/yaw and temporal nod/shake heuristics. Experimental laughter score combines temporal nose motion and expression change with jaw/smile blendshapes; documentation explicitly avoids emotion claims and no microphone path is included. Pose and face execute in a background latest-frame worker with independent rate controls and bounded replace-latest input; pose remains off in forced desk/no-presence unless explicitly otherwise required. Main hand loop remains camera-paced. Verification: fake analyzer scheduler and face signal tests; Ruff clean, Pyright 0, 51 tests pass, wheel builds. Face model downloaded and initialized locally. 8-second combined C920 dry-run: hand/camera ~15 FPS, no dropped frames/unreturned callbacks; hand inference p95 9.4\u201313.6 ms, pose p95 9.2\u201312.4 ms, face p95 1.4\u20131.9 ms, process CPU ~31.5\u201333.9% of one core. Face/body outputs were not accepted against a human gesture dataset; physical motion-to-screen not measured. See docs/face-tracking.md.",
+        "details": "Implemented optional local Face Landmarker with landmarks, blendshapes, facial transformation matrix, eye/mouth openness, smile blendshape measurement, wink, eyebrow raise, head pitch/yaw and temporal nod/shake heuristics. Experimental laughter score combines temporal nose motion and expression change with jaw/smile blendshapes; documentation explicitly avoids emotion claims and no microphone path is included. Pose and face execute in a background latest-frame worker with independent rate controls and bounded replace-latest input; pose remains off in forced desk/no-presence unless explicitly otherwise required. Main hand loop remains camera-paced. Verification: fake analyzer scheduler and face signal tests; Ruff clean, Pyright 0, 51 tests pass, wheel builds. Face model downloaded and initialized locally. 8-second combined C920 dry-run: hand/camera ~15 FPS, no dropped frames/unreturned callbacks; hand inference p95 9.4–13.6 ms, pose p95 9.2–12.4 ms, face p95 1.4–1.9 ms, process CPU ~31.5–33.9% of one core. Face/body outputs were not accepted against a human gesture dataset; physical motion-to-screen not measured. See docs/face-tracking.md.",
         "testStrategy": "Unit-test face signal extraction and temporal nod/shake/laughter heuristic, independent pose/face schedules, replace-latest behavior under slow auxiliary inference, worker shutdown, and forced desk/no-presence pose skip. Runtime dry-run verifies model initialization and hand capture/inference rates; do not make emotion or physical latency claims.",
         "status": "done",
         "dependencies": [
@@ -143,7 +143,7 @@
         "updatedAt": "2026-12-12T02:03:17.522Z"
       },
       {
-        "id": "11",
+        "id": 11,
         "title": "KIN-011: Modularize application lifecycle and services",
         "description": "Separate camera, frame distribution, trackers, landmark processing, gestures, cursor, event bus, action registry, profiles, metrics, preview and lifecycle; independently enable input, reactions and virtual camera; XDG configuration; preserve CLI.",
         "details": "Modularized package entrypoint: kinetic.__init__ exports main while orchestration lives in app.py. Capture, hand tracking, auxiliary face/body tracking, gestures, cursor, metrics, event bus, explicit action registry, profile manager and shutdown registry are separate modules. Profiles persist atomically at ~/.config/kinetic/config.json or $XDG_CONFIG_HOME/kinetic/config.json; built-ins Desktop/Gaming/Media/Discord/Custom keep desktop input off until explicitly enabled. Profile toggles control hands/body/face/reactions/virtual-camera contract; current runtime honors implemented hand/body/face settings. Discord with body disabled selects desk mode and never constructs a uinput mouse unless --enable-desktop-control is passed. Legacy wayhand entrypoint remains. Dry-run notifications now avoid external notify-send. Verification: profile/XDG isolation, event bus, registry, shutdown, safety tests; Ruff clean, Pyright 0, 57 tests pass, wheel builds. `uv run kinetic --list-profiles` and CLI help succeeded; 5-second Discord C920 CPU LIVE_STREAM run stayed ~15 FPS and reported read_to_mouse_call_ms, zero dropped/unreturned hand results. See docs/profiles.md.",
@@ -158,7 +158,7 @@
         "updatedAt": "2026-12-15T21:01:51.031Z"
       },
       {
-        "id": "12",
+        "id": 12,
         "title": "KIN-012: Extend safe desktop control",
         "description": "Keep uinput; action registry for mouse, keyboard shortcuts, KDE, MPRIS, D-Bus, notifications, authorized custom commands; accessible emergency stop; no root requirement; GUI input injection disabled by default; safe dry run.",
         "details": "Extended the registered action API with dry-run recording, safe keyboard shortcut/key state, allowlisted custom executable commands (explicit authorization + absolute executable path, argv only), and explicitly authorized generic D-Bus calls suitable for MPRIS/KDE services. VirtualKeyboard tracks held keys and sends releases on key-up, tracking loss, shutdown and exception cleanup; mouse/key release loops continue after individual write errors and closing uinput device provides final kernel cleanup. Added lazy keyboard uinput creation only when enabled action runs. Implemented per-user Linux abstract UNIX datagram emergency stop, CLI `uv run kinetic --stop`, and session shutdown releases input. Desktop notifications honor dry-run; profile input disabled prevents uinput creation, with `--enable-desktop-control` as explicit opt-in. No root requirement added. Verification: fake uinput/action tests, dry-run notification and custom/D-Bus allowlist tests; Ruff clean, Pyright 0, 66 tests pass, wheel builds. Live 15 FPS dry-run was stopped through the separate CLI command and exited cleanly after reporting release. No physical keyboard, KDE D-Bus service or actual cursor was exercised; GUI remains pending KIN-013.",
@@ -173,7 +173,7 @@
         "updatedAt": "2026-12-12T02:15:31.128Z"
       },
       {
-        "id": "13",
+        "id": 13,
         "title": "KIN-013: Implement native PySide6/Qt Quick GUI and profiles",
         "description": "After tracking is verified, create graphite/violet KDE-native GUI, tray and Overview, Tracking Lab, Performance Lab, Gestures, Profiles (Desktop/Gaming/Media/Discord/Custom), Settings. Inference/camera never block GUI; Discord mode has desktop control off by default.",
         "details": "Implemented native PySide6/Qt Quick GUI with six screens, tray, camera preview, worker-thread tracking, profile-safe input, CPU/GPU and smoothing controls, body/face settings and negotiated camera reporting. Desktop input starts disabled. Verified by offscreen QML test and graceful C920 launch at 1280x720 MJPG/30; full suite has 71 passing tests, Ruff/Pyright clean, wheel builds with Main.qml included. Manual pointer-feel and physical hand-to-screen acceptance remain outstanding.",
@@ -241,7 +241,7 @@
         "updatedAt": "2026-12-15T21:02:16.185Z"
       },
       {
-        "id": "14",
+        "id": 14,
         "title": "KIN-014: Prepare shared-stream reaction and virtual-camera architecture",
         "description": "Define compositor and overlays for transparent PNG/GIF/video, face anchors, zoom, gesture triggers, optional sound and v4l2loopback output; consume shared physical stream; do not claim unfinished output is implemented.",
         "details": "Added a bounded latest-only FrameStream with independent subscriptions and routed CLI camera frames through it. Added ReactionInput, gesture rule, PNG/GIF/video asset, face-anchor, zoom, optional sound, compositor and virtual-camera sink contracts. Docs explicitly state that media composition, sound playback and v4l2loopback output remain unimplemented. Tests prove consumers share immutable frames without opening a camera. Ruff/Pyright clean; full suite 71 passed; build succeeded.",
@@ -281,7 +281,7 @@
         "updatedAt": "2026-12-12T02:36:28.070Z"
       },
       {
-        "id": "15",
+        "id": 15,
         "title": "KIN-015: Finish automated verification and delivery docs",
         "description": "Cover frame buffers/timestamps/filter/prediction/subpixels/gesture hysteresis/click safety/buttons/profiles/workers/camera recovery; synthetic jitter, movement, pinch and interruption sequences; provide benchmark commands, hardware checklist and final report.",
         "details": "Final verification: uv run ruff check . passed; uv run pyright reported 0 errors; uv run pytest -q passed 71 tests; uv build produced source and wheel distributions (uv reports its installed 0.13.9 is newer than the project build requirement <0.13). Offscreen Qt test passed; graceful 2.5-second C920 GUI run negotiated 1280x720 MJPG/30 and exited 0. Wheel includes kinetic/gui.py, kinetic/ui/Main.qml, kinetic/frames.py and kinetic/reactions.py. Docs include reproducible tracking/backend commands, GUI run command and hardware acceptance checklist. No physical pointer-feel or motion-to-screen claim. Remote GitHub Actions run 48920582262 for commit 8153b5ff1fcd10f522fd60c86a36a1b3c7d3456d also passed sync, Ruff, Pyright and pytest.",
@@ -305,7 +305,7 @@
         "updatedAt": "2026-12-15T21:01:51.035Z"
       },
       {
-        "id": "16",
+        "id": 16,
         "title": "KIN-016: Commit and safely publish verified increments",
         "description": "Commit verified work incrementally with descriptive messages and push only to new origin. Before each push verify repo owner/visibility and remotes; never force push, discard history or push upstream.",
         "details": "Published verified Phase 1 increments to public EmkaczLabs/kinetic main. GUI/shared-stream commit a229cb95288ef01fd9f19607da0cbfffb60e29a1; Qt CI runtime fix b2a4d883ef97ea847d4901b73008c1f5d537daaf; MediaPipe GLES CI fix 8153b5ff1fcd10f522fd60c86a36a1b3c7d3456d. Before every push, confirmed gh owner EmkaczLabs/kinetic, public visibility, default main, origin and upstream URLs, clean worktree, and remote-main fast-forward ancestry. Never pushed upstream or force-pushed. Final Actions run 48920582262 passed all CI checks.",
@@ -332,7 +332,7 @@
         "updatedAt": "2026-12-12T02:41:36.545Z"
       },
       {
-        "id": "17",
+        "id": 17,
         "title": "KIN-017: Expose supported V4L2 camera controls safely",
         "description": "Discover advertised camera modes and controls; expose resolution, frame rate, pixel format, auto/manual exposure, gain, exposure priority, white balance, and an explicit stable-rate preset only where supported.",
         "details": "Never silently apply unsupported settings. Report requested, negotiated, and measured camera values distinctly. Investigate auto-exposure as a cause of the C920 15 FPS observation and record control state before/after any trials.",
@@ -346,7 +346,7 @@
         "updatedAt": "2026-12-15T21:23:44.801Z"
       },
       {
-        "id": "18",
+        "id": 18,
         "title": "KIN-018: Measure GUI and cursor responsiveness; benchmark integrated modes",
         "description": "Instrument the live GUI and cursor path separately, then benchmark integrated CPU/GPU VIDEO/LIVE_STREAM, hand-only, hand+face, all modules, and preview on/off.",
         "details": "Measure Qt event-loop p95/p99 delay (target <=16/50 ms), cursor update frequency (target smooth 60 Hz independent of capture), movement jitter, stationary drift, smoothing-induced delay, gesture activation latency, frame age, queue depth, latency percentiles, CPU/GPU and VRAM use. Attribute differences between isolated and end-to-end results and select backend from end-to-end evidence.",
@@ -362,7 +362,7 @@
         "subtasks": []
       },
       {
-        "id": "19",
+        "id": 19,
         "title": "KIN-019: Build independent shared-stream preview overlays",
         "description": "Deliver a low-latency preview from the existing single physical camera stream with independent rendering and complete hand/face/body visualization.",
         "details": "Support both hand skeletons, facial mesh, body skeleton, landmark points/connections, handedness, gesture/confidence, raw/filtered cursor positions, independent overlay toggles, mirror and aspect-ratio controls. Avoid repeated JPEG/PNG/base64 encoding and keep preview scheduling independent from inference.",
@@ -378,7 +378,7 @@
         "updatedAt": "2026-12-15T21:04:58.933Z"
       },
       {
-        "id": "20",
+        "id": 20,
         "title": "KIN-020: Validate sustained tracking resource stability",
         "description": "Run a 15-minute tracking session with preview and all tracking modules enabled; monitor resource use and latency degradation.",
         "details": "Completed the actual 15-minute KDE Plasma Wayland run on the C920 with the Combined profile, preview, hands/body/face/reaction runtime enabled, microphone off. 901 one-second telemetry samples in /tmp/kinetic-sustain-15m-final.csv. After the first ten seconds: capture/tracking averaged 15.03 FPS (ranges 14.98-15.10 / 14.83-15.35), Qt event-loop p95 0.47-0.63 ms and p99 0.73-0.91 ms, preview-age p95 12.98-16.27 ms, compositor 30 FPS, RSS 609.55-623.34 MiB, VRAM 731-795 MiB, CPU 42.97-47.03% of one logical core, GPU 13-39%, queue depths zero. Startup p99 peaked 128.42 ms in first three seconds. No v4l2loopback device was available, so this is tracking/preview/reaction evidence only; real virtual-camera acceptance remains in P3 tasks.",
@@ -395,7 +395,7 @@
         "updatedAt": "2026-12-15T23:54:40.289Z"
       },
       {
-        "id": "21",
+        "id": 21,
         "title": "KIN-021: Complete hardware and user acceptance on KDE Plasma Wayland",
         "description": "Perform actual KDE Plasma Wayland usability acceptance, including multi-monitor cursor behavior, physical cursor feel, gesture interpretation, and application usability.",
         "details": "Capture actual application screenshots and review them; perform at least one visual refinement iteration covering layout, typography, spacing, control consistency, resizing, and hierarchy. Verify navigation/settings responsiveness, preview and overlays, close/reopen, cursor movement across monitors, gesture activation and emergency stop. Keep manual criteria explicitly open until the user verifies them; automated tests and screenshots alone are not sufficient acceptance evidence.",
@@ -416,7 +416,7 @@
         "subtasks": []
       },
       {
-        "id": "22",
+        "id": 22,
         "title": "P3-001: Reaction runtime and expression event interfaces",
         "description": "Build the local reaction runtime on the existing FrameStream, tracking outputs and typed event bus. Extend face/body signals and define tested interfaces for reaction events, expressions, rules, effects, and service lifecycle.",
         "details": "Implemented shared-stream reaction interfaces without a second camera session. Live Combined-profile testing found and fixed full-face landmark anchor extraction and an unbounded Qt queued-image path. Raw preview, processed preview and camera-to-reaction frames now use one-slot mailboxes polled from the GUI; inactive preview pages no longer reload/repaint camera images. Face overlays use contours rather than full tessellation by default. Regression tests cover face anchors and mailbox replacement. Ruff clean, Pyright 0, 105 tests pass.",
@@ -431,7 +431,7 @@
         "updatedAt": "2026-12-15T23:54:10.285Z"
       },
       {
-        "id": "23",
+        "id": 23,
         "title": "P3-002: Selectable camera, audio and fused laughter detection",
         "description": "Implement Camera Only, Audio Only and Camera + Audio laughter modes with temporal detection, calibration, hysteresis, cooldown, confidence and debouncing.",
         "details": "Audio uses optional sounddevice capture through shared PipeWire/PulseAudio access and local MediaPipe AudioClassifier/YAMNet. Microphone and model remain off until user enables them. Camera + Audio may render immediate visual triggers from camera evidence without waiting for audio; later audio confirmation can enrich/cancel only effects that have not visibly committed. No raw audio retention or network transmission. Treat laughter as heuristic until human evaluation.",
@@ -445,7 +445,7 @@
         "updatedAt": "2026-12-15T22:28:45.275Z"
       },
       {
-        "id": "24",
+        "id": 24,
         "title": "P3-003: Declarative reaction rules, scheduler and emergency shortcut",
         "description": "Implement persistent editable rules for hand/body gestures, expressions, sequences, combinations, sustained/manual/shortcut triggers and requested playback/retrigger modes.",
         "details": "Implemented the versioned XDG rule store/scheduler, random selection, manual test path, disabled-by-default presets, trigger timing, immediate emergency cancellation, and profiles Desktop/Camera Only/Combined. GUI now offers a global shortcut through the XDG GlobalShortcuts portal and an emergency clean-output action. Automated coverage is included in the 103-test passing suite. Still open: manually approve/activate the desktop portal shortcut and verify its physical clean-output behavior.",
@@ -459,7 +459,7 @@
         "updatedAt": "2026-12-15T23:07:17.315Z"
       },
       {
-        "id": "25",
+        "id": 25,
         "title": "P3-004: Local asset library and bounded asynchronous decode cache",
         "description": "Build local import, metadata, thumbnails, tags/categories/favorites, collections, preview, replacement/deletion and missing-file handling for image/animation/video effects.",
         "details": "Use XDG_DATA_HOME/kinetic/assets and a local manifest. Load/decode off the GUI thread. Set explicit RAM and VRAM cache budgets, LRU eviction and cache metrics; avoid unbounded decoded frames regardless of library size. Never require external meme APIs or internet for the bundled library. Provide original licensed demo effects and a random meme collection.",
@@ -473,7 +473,7 @@
         "updatedAt": "2026-12-15T22:32:18.284Z"
       },
       {
-        "id": "26",
+        "id": 26,
         "title": "P3-005: Real-time CPU compositor with measured GPU evaluation",
         "description": "Composite transparent PNG, GIF, animated WebP, local video and text, plus normalized transforms, layers, anchors, camera zoom/shake, color, blur and particles.",
         "details": "Implemented CPU compositing for transparent/static/animated/video/text assets, normalized transform and anchor placement, opacity/scale/rotation/z-order, layers, zoom/shake/color/blur/particles, and smoothed attachment anchors. GPU evaluation on Intel i7-11700KF + RTX 3070: CPU 720p raw below timer resolution, one 320x220 overlay p95 0.95 ms, six overlays p95 4.48 ms; OpenCL blend+download p95 0.84 ms. CPU remains selected because the component microbenchmark does not establish end-to-end virtual-camera benefit. Automated suite passes; hardware output equivalence remains open until loopback is authorized.",
@@ -487,7 +487,7 @@
         "updatedAt": "2026-12-15T23:07:17.315Z"
       },
       {
-        "id": "27",
+        "id": 27,
         "title": "P3-006: Independent 1280x720 30 FPS virtual-camera service",
         "description": "Implement device discovery, advertised format/resolution negotiation, independent output pacing, raw/processed output, status and recovery over v4l2loopback.",
         "details": "Implemented independent 1280x720/30 output scheduling, newest-frame repeat, unique/repeat/drop counters, raw clean output, device discovery and recursion filtering. Root cause fixed in subtask 27.1: packaged OpenCV has no V4L2 VideoWriter backend, so the former CAP_V4L2 VideoWriter never opened. The service now pipes BGR frames to system FFmpeg and emits YU12/yuv420p through the V4L2 muxer. GUI exposes STARTING/RUNNING/STOPPED/ERROR, actionable startup diagnostics, and detailed terminal logging. Verification: full pytest suite 109 passed; Ruff clean; Pyright src/kinetic 0 errors; source distribution and wheel built. On the actual CachyOS host, /dev/video10 was writable by the current video-group user, v4l2loopback was already loaded with exclusive_caps=1, and its advertised output format was YU12 1280x720@30. The actual QML Start button invoked the GUI slot, reached RUNNING, and Kinetic delivered frames that a separate FFmpeg V4L2 reader captured successfully (8 frames); clean stop reached STOPPED. Kinetic output has not yet been manually confirmed in Discord. Keep parent task in-progress until Discord rendering and remaining manual consumer acceptance are verified. No module reload or system configuration change was made. Implementation commit 6724aa6 was pushed to origin/main. GitHub Actions run 49780405921 completed successfully for that commit.",
@@ -513,7 +513,7 @@
         "updatedAt": "2026-12-16T10:58:35.910Z"
       },
       {
-        "id": "28",
+        "id": 28,
         "title": "P3-007: Reaction Studio GUI and visual editor",
         "description": "Add a polished Reaction Studio to the Qt Quick application for preview, rules, assets, effects, calibration, timeline and virtual-camera controls.",
         "details": "Reaction Studio includes raw/processed preview, bounded event timeline, live expression calibration, rule and asset controls, effect placement/transform/layer editor, vcam controls and emergency stop. Reviewed screenshots at 1280x820 and 960x640 and completed a visual refinement. Responsiveness fix uses one-slot frame mailboxes; only active preview pages load/repaint; contours replace full face tessellation and landmark dots are off by default. Full 15-minute KDE Wayland/C920 Combined-profile tracking, preview and reaction run completed; after startup p95/p99 remained within target. Actual manual drag/resize, portal use and multi-monitor user acceptance remain open.",
@@ -530,7 +530,7 @@
         "updatedAt": "2026-12-15T23:54:10.285Z"
       },
       {
-        "id": "29",
+        "id": 29,
         "title": "P3-008: Responsiveness, output metrics and sustained end-to-end acceptance",
         "description": "Instrument, benchmark and verify the full reaction/virtual-camera path, including the requested end-to-end laughter-to-random-meme acceptance sequence.",
         "details": "Metrics include event-loop p95/p99, preview-age p95, inference/processing, trigger-to-first-visible separate from compositing, RAM/VRAM, CPU/GPU, queue depths and output cadence. Automated laugh->random asset->composite->expiry path is tested. Full 15-minute KDE Plasma Wayland/C920 Combined-profile run completed with hands/body/face/reaction modules and preview. Across 901 one-second samples after warmup: capture/tracking mean 15.03 fps, compositor 30 fps, event-loop p95 0.47-0.63 ms/p99 0.73-0.91 ms, preview-age p95 13.0-16.3 ms, RSS 609.6-623.3 MiB, VRAM 731-795 MiB, CPU 43-47% of one core, GPU 13-39%, command/event/asset queues zero. Startup p99 peaked 128.4 ms in first three seconds. Telemetry: /tmp/kinetic-sustain-15m-final.csv. Subsequent hardware verification on the actual CachyOS host found v4l2loopback already loaded with exclusive_caps=1. The actual QML start button reached RUNNING and an independent FFmpeg capture received 8 Kinetic frames at the advertised 1280x720 YU12/30 format. This short run verifies startup and frame delivery only. A 15-minute vcam-enabled run, sustained cadence/resource measurements, Kinetic-to-Discord confirmation, and laughter-to-visible-through-device end-to-end acceptance remain open.",
@@ -542,11 +542,21 @@
           "28"
         ],
         "priority": "high",
-        "subtasks": [],
-        "updatedAt": "2026-12-16T10:54:22.536Z"
+        "subtasks": [
+          {
+            "id": 1,
+            "title": "Trace and repair reaction event-to-render delivery",
+            "description": "Verify manual activation, automatic expression matching, asset resolution, compositor output, processed preview, and loopback delivery with diagnostics.",
+            "details": "In progress. Preserve prior evidence that physical face/gesture detections and timeline events are live. Inspect persistent rule state and the actual enabled reaction, trigger names and sources, manual test signal path, runtime event/scheduler and command queues, random collection/decoded assets, compositor active layers and expiry, processed-preview mailbox, and FFmpeg v4l2loopback writes. Add observable diagnostics for matches and rejection reasons, commands, asset failures, active/rendered effects, and delivery. Acceptance order: actual GUI manual Test, actual physical-camera expression activation, then virtual-camera capture. Do not mark complete using mock-only tests or without actual GUI/hardware evidence.\n\nVerification evidence (2026-12-16): actual visible Qt Quick GUI and Logitech C920 on `/dev/video0`. QML `reactionTest_laughter-meme` click produced a real decoded 640x360 demo asset, active/rendered overlay, processed-preview screenshot, and automatic expiry after the 4-second playback. GUI and runtime diagnostics showed `manual_test`, command queued/delivered, asset loading/decoded, compositor applied, and layer rendered. With the QML virtual-camera Start button, `/dev/video10` reached RUNNING, writer measured about 30 output FPS, and FFmpeg captured 1280x720 YUYV frames. A frame captured while the overlay was active visibly contains the random meme, and a later frame after expiry is clean. A separate live run observed a physical face with mouth-open score 0.83 and automatic scheduler/render activity, but did not retain the exact `open-mouth` rule attribution. A focused follow-up had no face in view, so controlled automatic-expression acceptance remains open pending user presence. Added `jawOpen`/`mouth_open` canonicalization and bounded stage diagnostics. Tests: 113 passed, Ruff clean, Pyright clean. Task Master MCP evidence append was attempted without research, but this connector still requires `PERPLEXITY_API_KEY`; no provider was invoked, and evidence is recorded here in the local Task Master ledger.",
+            "status": "in-progress",
+            "dependencies": [],
+            "parentTaskId": 29
+          }
+        ],
+        "updatedAt": "2026-12-16T12:26:36.988+01:00"
       },
       {
-        "id": "30",
+        "id": 30,
         "title": "P3-009: Documentation, CI and safe verified delivery",
         "description": "Document Phase 3 use, local audio opt-in/privacy, asset/rule formats, Arch/CachyOS v4l2loopback setup, troubleshooting, metrics and acceptance limitations; commit and safely publish verified increments.",
         "details": "README and docs/phase3.md cover setup, privacy, cache budgets, profiles, metrics, GPU benchmark, visual review, 15-minute tracking evidence and hardware blockers. GitHub Actions for b613d6a, 0966ab8, c9b6efd and 834cb84 passed. Local verification on current tree: Ruff clean, Pyright 0 errors/warnings/informationals, 109 tests passed, uv build produced sdist+wheel with only the installed uv 0.13.15 vs project pin <0.13.0 warning. README and docs/phase3.md now document the FFmpeg YU12 writer, four GUI output states, troubleshooting, actual /dev/video10 8-frame capture, and outstanding manual Discord acceptance. Commits b613d6a, 0966ab8, c9b6efd, 834cb84 4f39e48 and b032050 were pushed to public origin EmkaczLabs/kinetic; no changes were sent upstream. Remaining manual/device acceptance is tracked in P3 tasks 24,27,29. GitHub Actions run 49678369570 on b032050 passed uv sync, Ruff, Pyright and pytest. Latest implementation commit 6724aa6 passed GitHub Actions run 49780405921 (CI).",
@@ -567,7 +577,9 @@
       "completedCount": 15,
       "tags": [
         "master"
-      ]
+      ],
+      "created": "2026-12-16T11:06:47.879Z",
+      "description": "Tasks for master context"
     }
   }
 }

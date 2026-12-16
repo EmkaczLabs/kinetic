@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import queue
 import random
+import re
 import tempfile
 import threading
 import time
+from collections import Counter, deque
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -17,10 +20,18 @@ from typing import Any, Literal
 from .profiles import config_directory
 from .reactions import ReactionEvent
 
+logger = logging.getLogger(__name__)
+
 ActivationMode = Literal[
     "on_detection", "while_active", "on_release", "toggle", "play_once", "loop", "random_selection"
 ]
 RetriggerMode = Literal["ignore", "restart", "stack", "replace"]
+
+
+def canonical_trigger_name(name: str) -> str:
+    """Normalize expression aliases while preserving the original event for diagnostics."""
+    normalized = re.sub(r"(?<!^)(?=[A-Z])", "_", name).casefold().replace("-", "_")
+    return {"jaw_open": "mouth_open", "jawopen": "mouth_open", "mouthopen": "mouth_open"}.get(normalized, normalized)
 
 
 @dataclass(frozen=True)
@@ -210,19 +221,59 @@ class ReactionEngine:
         self._active_triggers: set[str] = set()
         self._generation = 0
         self.dropped_events = 0
+        self._diagnostic_lock = threading.Lock()
+        self._diagnostic_counts: Counter[str] = Counter()
+        self._recent_diagnostics: deque[dict[str, object]] = deque(maxlen=64)
         self._thread = threading.Thread(target=self._run, name="kinetic-reaction-engine", daemon=True)
         self._thread.start()
+
+    def _record_diagnostic(
+        self,
+        stage: str,
+        *,
+        event: ReactionEvent | None = None,
+        rule: ReactionRuleDefinition | None = None,
+        reason: str = "",
+        detail: str = "",
+    ) -> None:
+        record: dict[str, object] = {"time": time.strftime("%H:%M:%S"), "stage": stage}
+        if event is not None:
+            record.update({"event": event.name, "source": event.source, "phase": event.phase, "confidence": round(event.confidence, 3)})
+        if rule is not None:
+            record.update({"rule_id": rule.id, "rule": rule.name, "trigger": rule.trigger})
+        if reason:
+            record["reason"] = reason
+        if detail:
+            record["detail"] = detail
+        with self._diagnostic_lock:
+            self._diagnostic_counts[f"{stage}:{reason}" if reason else stage] += 1
+            self._recent_diagnostics.append(record)
+
+    @property
+    def diagnostics(self) -> dict[str, object]:
+        with self._diagnostic_lock:
+            return {
+                "counts": dict(self._diagnostic_counts),
+                "recent": list(self._recent_diagnostics),
+                "queue_depth": self._queue.qsize(),
+                "dropped_events": self.dropped_events,
+            }
 
     def publish(self, event: ReactionEvent) -> None:
         try:
             self._queue.put_nowait(event)
+            self._record_diagnostic("event_queued", event=event)
         except queue.Full:
             self.dropped_events += 1
+            self._record_diagnostic("event_rejected", event=event, reason="event_queue_full")
 
     def manual_test(self, rule_id: str, timestamp: float | None = None) -> None:
         rule = self.rules.get(rule_id)
         if rule is not None:
+            self._record_diagnostic("manual_test", rule=rule, detail="Manual test bypasses automatic trigger matching and cooldown.")
             self._fire(rule, timestamp if timestamp is not None else time.monotonic(), manual=True)
+        else:
+            self._record_diagnostic("manual_test_rejected", reason="unknown_rule", detail=rule_id)
 
     def emergency_stop(self, timestamp: float | None = None) -> None:
         """Immediately invalidate active layers and request raw camera passthrough."""
@@ -241,34 +292,50 @@ class ReactionEngine:
             except queue.Empty:
                 continue
             for rule in tuple(self.rules.values()):
-                self._handle_event(rule, event)
+                try:
+                    self._handle_event(rule, event)
+                except Exception:
+                    logger.exception("Reaction rule %s failed while handling %s", rule.id, event.name)
+                    self._record_diagnostic("scheduler_error", event=event, rule=rule, reason="exception")
 
-    def _matches(self, rule: ReactionRuleDefinition, event: ReactionEvent) -> bool:
-        if not rule.enabled or rule.trigger != event.name or rule.source not in (event.source, "any"):
-            return False
+    def _rejection_reason(self, rule: ReactionRuleDefinition, event: ReactionEvent) -> str:
+        if canonical_trigger_name(rule.trigger) != canonical_trigger_name(event.name):
+            return "trigger_mismatch"
+        if not rule.enabled:
+            return "rule_disabled"
+        if rule.source not in (event.source, "any"):
+            return "source_mismatch"
         metadata = dict(event.metadata)
         if event.confidence < rule.threshold:
-            return False
-        if any(float(metadata.get(key, "-inf")) < threshold for key, threshold in rule.conditions):
-            return False
-        return event.phase in ("start", "update", "end", "manual")
+            return "confidence_below_threshold"
+        try:
+            if any(float(metadata.get(key, "-inf")) < threshold for key, threshold in rule.conditions):
+                return "condition_not_met"
+        except (TypeError, ValueError):
+            return "condition_value_invalid"
+        if event.phase not in ("start", "update", "end", "manual"):
+            return "unsupported_phase"
+        return ""
 
     def _handle_event(self, rule: ReactionRuleDefinition, event: ReactionEvent) -> None:
-        if not self._matches(rule, event):
+        reason = self._rejection_reason(rule, event)
+        if reason:
+            self._record_diagnostic("event_rejected", event=event, rule=rule, reason=reason)
             if event.phase == "end":
                 self._pending_since.pop(rule.id, None)
             return
+        self._record_diagnostic("event_matched", event=event, rule=rule)
         activation = rule.activation
         if event.phase == "manual":
             self._fire(rule, event.timestamp, manual=True)
             return
         if event.phase == "start":
             self._pending_since[rule.id] = event.timestamp
-            if (
-                activation != "on_release"
-                and rule.minimum_duration == 0
-                and self._fire(rule, event.timestamp)
-            ):
+            if activation == "on_release":
+                self._record_diagnostic("trigger_deferred", event=event, rule=rule, reason="waiting_for_release")
+            elif rule.minimum_duration > 0:
+                self._record_diagnostic("trigger_deferred", event=event, rule=rule, reason="minimum_duration")
+            elif self._fire(rule, event.timestamp):
                 self._fired_in_current.add(rule.id)
             return
         if event.phase == "update":
@@ -277,10 +344,11 @@ class ReactionEngine:
                 activation != "on_release"
                 and rule.id not in self._fired_in_current
                 and since is not None
-                and event.timestamp - since >= rule.minimum_duration
-                and self._fire(rule, event.timestamp)
             ):
-                self._fired_in_current.add(rule.id)
+                if event.timestamp - since < rule.minimum_duration:
+                    self._record_diagnostic("trigger_deferred", event=event, rule=rule, reason="minimum_duration")
+                elif self._fire(rule, event.timestamp):
+                    self._fired_in_current.add(rule.id)
             return
         if event.phase == "end":
             since = self._pending_since.pop(rule.id, event.timestamp)
@@ -301,6 +369,7 @@ class ReactionEngine:
             and not manual
             and rule.activation != "while_active"
         ):
+            self._record_diagnostic("trigger_rejected", rule=rule, reason="cooldown")
             return False
         self._last_fired[rule.id] = timestamp
         if rule.activation == "on_release" and not manual:
@@ -333,6 +402,7 @@ class ReactionEngine:
             retrigger=rule.retrigger,
             generation=self._generation,
         ))
+        self._record_diagnostic("command_emitted", rule=rule, reason="manual" if manual else "automatic", detail=f"action={action}, asset_id={asset_id or 'none'}")
         return True
 
     def close(self) -> None:

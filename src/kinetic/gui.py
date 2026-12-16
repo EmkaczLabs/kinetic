@@ -793,6 +793,7 @@ class GuiBackend(QObject):
         self._laughter_mode = LaughterMode.CAMERA_ONLY.value
         self._microphone_requested = False
         self._reaction_stats: dict[str, object] = {}
+        self._processed_published_frames = 0
         self._asset_library: list[dict[str, object]] = []
         self._virtual_camera_devices: list[dict[str, str]] = []
         self._reaction_runtime = ReactionRuntime(self._publish_reaction_frame)
@@ -970,6 +971,9 @@ class GuiBackend(QObject):
     )
     reactionError = Property(str, lambda self: str(self._reaction_stats.get("error", "")), notify=reactions_changed)
     virtualCameraState = Property(str, lambda self: str(self._reaction_stats.get("virtual_camera", {}).get("state", "STOPPED")), notify=reactions_changed)
+    enabledReactionRuleCount = Property(int, lambda self: sum(1 for rule in self._reaction_runtime.rules.values() if rule.enabled), notify=reactions_changed)
+    reactionPipelineSummary = Property(str, lambda self: self._reaction_pipeline_summary(), notify=reactions_changed)
+    reactionDiagnosticEvents = Property("QVariantList", lambda self: self._reaction_diagnostic_events(), notify=reactions_changed)  # type: ignore[arg-type]
     virtualCameraRunning = Property(bool, lambda self: bool(self._virtual_camera_stat("running")), notify=reactions_changed)
     virtualCameraOutputFps = Property(float, lambda self: float(self._virtual_camera_stat("output_fps") or 0.0), notify=reactions_changed)
     virtualCameraRepeatedFps = Property(float, lambda self: float(self._virtual_camera_stat("repeated_fps") or 0.0), notify=reactions_changed)
@@ -1076,6 +1080,74 @@ class GuiBackend(QObject):
         height, width = frame.shape[:2]
         image = QImage(frame.data, width, height, int(frame.strides[0]), QImage.Format.Format_BGR888).copy()
         self._processed_preview_mailbox.publish((image, captured_at))
+        self._processed_published_frames += 1
+
+    def _reaction_pipeline_summary(self) -> str:
+        diagnostics = self._reaction_stats.get("diagnostics", {})
+        if not isinstance(diagnostics, dict):
+            return "Pipeline diagnostics are starting."
+        engine = diagnostics.get("engine", {})
+        engine_counts = engine.get("counts", {}) if isinstance(engine, dict) else {}
+        if not isinstance(engine_counts, dict):
+            engine_counts = {}
+        queued = int(engine_counts.get("event_queued", 0))
+        matched = int(engine_counts.get("event_matched", 0))
+        rejected = sum(int(value) for key, value in engine_counts.items() if str(key).startswith("event_rejected:"))
+        active = diagnostics.get("active_effects", [])
+        rendered = diagnostics.get("rendered_layers", [])
+        skipped = diagnostics.get("skipped_layers", [])
+        pending_value = self._reaction_stats.get("pending_asset_loads", 0)
+        pending = int(pending_value) if isinstance(pending_value, (int, float)) else 0
+        pipeline_counts = diagnostics.get("counts", {})
+        failures = int(pipeline_counts.get("asset:failed", 0)) if isinstance(pipeline_counts, dict) else 0
+        camera = self._reaction_stats.get("virtual_camera", {})
+        camera_state = camera.get("state", "STOPPED") if isinstance(camera, dict) else "STOPPED"
+        writes = int(camera.get("writes", 0)) if isinstance(camera, dict) else 0
+        return (
+            f"Events {queued} queued · {matched} matched · {rejected} rejected | "
+            f"Effects {len(active)} active · {len(rendered)} rendered · {len(skipped)} skipped | "
+            f"Assets {pending} loading · {failures} failed | "
+            f"Preview {self._processed_published_frames} frames | Camera {camera_state} · {writes} writes"
+        )
+
+    def _reaction_diagnostic_events(self) -> list[dict[str, str]]:
+        diagnostics = self._reaction_stats.get("diagnostics", {})
+        if not isinstance(diagnostics, dict):
+            return []
+        engine = diagnostics.get("engine", {})
+        engine_recent = engine.get("recent", []) if isinstance(engine, dict) else []
+        pipeline_recent = diagnostics.get("recent", [])
+        records = [item for item in [*engine_recent, *pipeline_recent] if isinstance(item, dict)]
+        actionable = [
+            item for item in records
+            if item.get("stage") in {"event_rejected", "trigger_rejected", "manual_test_rejected", "scheduler_error"}
+            or item.get("status") in {"failed", "rejected", "layer_skipped"}
+        ]
+        selected = (actionable or records)[-6:]
+        rows: list[dict[str, str]] = []
+        for item in selected:
+            name = str(item.get("event", item.get("rule", item.get("rule_id", "pipeline"))))
+            target = str(item.get("rule", item.get("stage", "")))
+            reason = str(item.get("reason", item.get("status", "")))
+            detail = str(item.get("detail", ""))
+            summary = " → ".join(part for part in (name, target, reason, detail) if part)
+            rows.append({"label": summary, "time": str(item.get("time", ""))})
+        active = diagnostics.get("active_effects", [])
+        rendered = diagnostics.get("rendered_layers", [])
+        skipped = diagnostics.get("skipped_layers", [])
+        if isinstance(active, list):
+            for item in active:
+                if isinstance(item, dict):
+                    rows.append({"time": "active", "label": f"{item.get('rule_id')} · {item.get('kind')} · asset {'ready' if item.get('asset_decoded') else 'missing'}"})
+        if isinstance(rendered, list):
+            for item in rendered:
+                if isinstance(item, dict):
+                    rows.append({"time": "rendered", "label": f"{item.get('rule_id')} · {item.get('kind')} · layer {item.get('layer')}"})
+        if isinstance(skipped, list):
+            for item in skipped:
+                if isinstance(item, dict):
+                    rows.append({"time": "skipped", "label": f"{item.get('id')} · {item.get('reason')}"})
+        return rows[-10:]
 
     def _refresh_reaction_state(self) -> None:
         self._reaction_stats = self._reaction_runtime.stats()

@@ -424,9 +424,9 @@ ApplicationWindow {
                             RowLayout {
                                 Text { text: "Reaction Studio"; color: theme.text; font.pixelSize: 23; font.weight: Font.DemiBold }
                                 Item { Layout.fillWidth: true }
-                                Text { text: backend.reactionEnabled ? "ARMED · PRESETS OFF" : "CLEAN OUTPUT"; color: backend.reactionEnabled ? theme.violet : theme.green; font.pixelSize: 9; font.letterSpacing: 1 }
+                                Text { text: backend.reactionEnabled ? (backend.enabledReactionRuleCount > 0 ? "ARMED · " + backend.enabledReactionRuleCount + " RULES ON" : "ARMED · NO RULES") : "CLEAN OUTPUT"; color: backend.reactionEnabled ? theme.violet : theme.green; font.pixelSize: 9; font.letterSpacing: 1 }
                             }
-                            Text { text: "A live canvas for local camera reactions. Effects stay off until you enable a rule."; color: theme.muted; font.pixelSize: 12 }
+                            Text { text: "Enable a rule for live triggers, or use Test to verify its effect."; color: theme.muted; font.pixelSize: 12 }
                             Rectangle {
                                 Layout.fillWidth: true; Layout.fillHeight: true; radius: 14; color: theme.surface; border.color: theme.stroke; border.width: 1; clip: true
                                 Image { id: studioPreviewImage; anchors.fill: parent; anchors.margins: 1; fillMode: Image.PreserveAspectFit; mirror: root.mirroredPreview; cache: false; source: root.page === 6 && backend.frameVersion > 0 ? "image://kinetic/camera?frame=" + backend.frameVersion : "" }
@@ -526,6 +526,18 @@ ApplicationWindow {
                                     Item { Layout.fillWidth: true }
                                 }
                                 StudioButton { text: "Emergency stop · clean output"; caution: true; Layout.fillWidth: true; onClicked: backend.emergencyStopReactions() }
+                                Text { text: "Reaction pipeline"; color: theme.text; font.pixelSize: 11; font.weight: Font.DemiBold }
+                                Text { text: backend.reactionPipelineSummary; color: theme.muted; font.pixelSize: 9; wrapMode: Text.Wrap; Layout.fillWidth: true }
+                                Repeater {
+                                    model: backend.reactionDiagnosticEvents
+                                    delegate: Text {
+                                        required property var modelData
+                                        Layout.fillWidth: true
+                                        text: modelData.time + "  " + modelData.label
+                                        color: modelData.time === "skipped" ? theme.amber : theme.subtle
+                                        font.pixelSize: 8; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight
+                                    }
+                                }
                                 Text { text: "Preset rules · edit by enabling and testing each reaction"; color: theme.muted; font.pixelSize: 10; wrapMode: Text.WordWrap; Layout.fillWidth: true }
                                 Text { text: "Laughter detection"; color: theme.text; font.pixelSize: 11; font.weight: Font.DemiBold }
                                 ComboBox {
@@ -598,7 +610,7 @@ ApplicationWindow {
                                                     Text { text: modelData.name; color: theme.text; font.pixelSize: 11; font.weight: Font.DemiBold; elide: Text.ElideRight; Layout.fillWidth: true }
                                                     Text { text: modelData.trigger.split("_").join(" "); color: theme.subtle; font.pixelSize: 9 }
                                                 }
-                                                StudioButton { text: "Test"; Layout.preferredWidth: 54; onClicked: backend.testReactionRule(modelData.id) }
+                                                StudioButton { objectName: "reactionTest_" + modelData.id; text: "Test"; Layout.preferredWidth: 54; onClicked: backend.testReactionRule(modelData.id) }
                                             }
                                             RowLayout { Layout.fillWidth: true; spacing: 4
                                                 Text { text: "Threshold"; color: theme.subtle; font.pixelSize: 9 }

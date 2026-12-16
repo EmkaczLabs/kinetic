@@ -37,6 +37,8 @@ class CompositionResult:
     compositing_ms: float
     trigger_to_visible_ms: tuple[float, ...]
     active_effect_ids: tuple[str, ...]
+    rendered_effect_ids: tuple[str, ...] = ()
+    skipped_effects: tuple[tuple[str, str], ...] = ()
 
 
 class EffectCompositor:
@@ -113,16 +115,25 @@ class EffectCompositor:
             return CompositionResult(frame, (time.monotonic() - started) * 1000, (), ())
         output = frame.copy()
         visible_latencies = []
+        rendered_effects: list[str] = []
+        skipped_effects: list[tuple[str, str]] = []
+        supported_kinds = {"overlay", "zoom", "shake", "blur", "color", "text", "particles", "sunglasses", "explosion"}
         for effect in sorted(self.active, key=lambda value: (value.priority, value.spec.z_order, value.started_at)):
+            if effect.spec.kind not in supported_kinds:
+                skipped_effects.append((effect.id, f"unsupported_effect_kind:{effect.spec.kind}"))
+                continue
             if effect.asset is not None:
                 if effect.asset.asset_id != effect.spec.asset_id and effect.spec.asset_id:
+                    skipped_effects.append((effect.id, "asset_id_mismatch"))
                     continue
                 image = effect.asset.frame_at(now - effect.started_at, repeat=effect.loop)
                 output = self._overlay(output, image, effect.spec, smoothed)
             else:
                 if effect.spec.kind == "overlay":
+                    skipped_effects.append((effect.id, "overlay_asset_not_decoded"))
                     continue
                 output = self._procedural(output, effect.spec, smoothed, now - effect.started_at)
+            rendered_effects.append(effect.id)
             if not effect.visible_recorded:
                 visible_latencies.append(max(0.0, now - effect.trigger_at) * 1000)
                 effect.visible_recorded = True
@@ -131,6 +142,8 @@ class EffectCompositor:
             (time.monotonic() - started) * 1000,
             tuple(visible_latencies),
             tuple(effect.id for effect in self.active),
+            tuple(rendered_effects),
+            tuple(skipped_effects),
         )
 
     def _smooth_anchors(self, anchors: tuple[FaceAnchor, ...]) -> dict[str, tuple[float, float]]:

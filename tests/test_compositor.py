@@ -70,3 +70,16 @@ def test_layer_replace_and_priority_limit_active_effects() -> None:
     assert len(compositor.active) == 1 and compositor.active[0].rule_id == "higher"
     compositor.compose(base, timestamp=1.2)
     assert compositor.active[0].priority == 10
+
+
+def test_missing_overlay_asset_is_reported_as_skipped_layer() -> None:
+    compositor = EffectCompositor()
+    compositor.apply_command(EffectCommand(
+        "start", "missing-asset", 1.0, duration=2.0,
+        effects=(EffectSpec("overlay", asset_id="missing"),), asset_id="missing",
+    ))
+
+    result = compositor.compose(np.zeros((40, 60, 3), dtype=np.uint8), timestamp=1.1)
+
+    assert not result.rendered_effect_ids
+    assert result.skipped_effects[0][1] == "overlay_asset_not_decoded"

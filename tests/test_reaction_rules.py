@@ -82,6 +82,41 @@ def test_minimum_duration_and_conditions_gate_rules() -> None:
         engine.close()
 
 
+def test_jaw_open_alias_matches_mouth_open_and_rejections_explain_why() -> None:
+    rule = ReactionRuleDefinition(
+        "mouth", "Open mouth", True, "mouth_open", source="expression", threshold=0.8,
+        cooldown=0, effects=(EffectSpec("explosion"),),
+    )
+    commands: list[EffectCommand] = []
+    engine = ReactionEngine([rule], commands.append)
+    try:
+        engine.publish(ReactionEvent("jawOpen", "expression", "start", 1.0, 0.9))
+        engine.publish(ReactionEvent("mouth_open", "expression", "start", 2.0, 0.5))
+        engine.publish(ReactionEvent("mouth_open", "gesture", "start", 3.0, 0.9))
+        engine.publish(ReactionEvent("smile", "expression", "start", 4.0, 0.9))
+        deadline = time.monotonic() + 1
+        while time.monotonic() < deadline:
+            diagnostics = engine.diagnostics
+            counts = diagnostics["counts"]
+            if (
+                counts.get("event_rejected:confidence_below_threshold")
+                and counts.get("event_rejected:source_mismatch")
+                and counts.get("event_rejected:trigger_mismatch")
+            ):
+                break
+            time.sleep(0.005)
+
+        assert len(commands) == 1
+        assert commands[0].rule_id == "mouth"
+        counts = engine.diagnostics["counts"]
+        assert counts["event_rejected:confidence_below_threshold"] == 1
+        assert counts["event_rejected:source_mismatch"] == 1
+        assert counts["event_rejected:trigger_mismatch"] == 1
+        assert any(item.get("event") == "jawOpen" and item.get("stage") == "event_matched" for item in engine.diagnostics["recent"])
+    finally:
+        engine.close()
+
+
 def test_emergency_stop_immediately_invalidates_all_effects() -> None:
     started = threading.Event()
     commands: list[EffectCommand] = []

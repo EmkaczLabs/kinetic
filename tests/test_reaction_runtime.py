@@ -75,6 +75,37 @@ def test_laughter_random_asset_composes_then_expires_to_clean_output(tmp_path: P
     assert runtime.stats()["pending_asset_loads"] >= 0
 
 
+def test_manual_rule_test_runs_through_command_decode_and_render_stages(tmp_path: Path) -> None:
+    rule = ReactionRuleDefinition(
+        id="manual-text", name="Manual text", enabled=False, trigger="unused", cooldown=0,
+        effects=(EffectSpec(kind="text", text="TEST", x=0.5, y=0.5, duration=1.0),),
+    )
+    outputs: list[np.ndarray] = []
+    runtime = ReactionRuntime(
+        lambda frame, _timestamp: outputs.append(frame.copy()),
+        assets=AssetManager(tmp_path / "assets"), rules=[rule],
+        rule_store=ReactionRuleStore(tmp_path / "config" / "rules.json"),
+    )
+    runtime.start()
+    clean = np.zeros((120, 200, 3), dtype=np.uint8)
+    runtime.submit_frame(clean, time.monotonic())
+    runtime.test_rule(rule.id)
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline and not any(np.any(frame != 0) for frame in outputs):
+        time.sleep(0.01)
+
+    stats = runtime.stats()
+    diagnostics = stats["diagnostics"]
+    engine_counts = diagnostics["engine"]["counts"]
+    pipeline_counts = diagnostics["counts"]
+    assert any(np.any(frame != 0) for frame in outputs)
+    assert engine_counts["manual_test"] == 1
+    assert pipeline_counts["command:queued"] == 1
+    assert pipeline_counts["compositor:command_applied"] == 1
+    assert diagnostics["rendered_layers"]
+    runtime.close()
+
+
 def test_emergency_stop_rejects_late_reaction_commands(tmp_path: Path) -> None:
     rule = ReactionRuleDefinition(
         id="test-effect", name="Test", enabled=False, trigger="wave", source="gesture",

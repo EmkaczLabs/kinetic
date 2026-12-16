@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import queue
 import threading
 import time
@@ -24,6 +25,8 @@ from .reaction_rules import (
 )
 from .reactions import FaceAnchor, ReactionEvent
 from .virtual_camera import VirtualCameraOutput
+
+logger = logging.getLogger(__name__)
 
 
 class ReactionRuntime:
@@ -61,6 +64,8 @@ class ReactionRuntime:
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._output: VirtualCameraOutput | None = None
+        self._virtual_camera_state = "STOPPED"
+        self._virtual_camera_error = ""
         self._enabled = True
         self._pending_assets: list[tuple[EffectCommand, Future[DecodedAsset]]] = []
         self._last_compose_ms = 0.0
@@ -88,17 +93,30 @@ class ReactionRuntime:
         self._thread = threading.Thread(target=self._run, name="kinetic-reaction-compositor", daemon=True)
         self._thread.start()
 
-    def set_virtual_camera(self, device: str, *, pixel_format: str = "YUYV") -> None:
-        if self._output is not None:
-            self._output.close()
-        output = VirtualCameraOutput(device, 1280, 720, self.FPS, pixel_format)
-        output.start()
+    def set_virtual_camera(self, device: str, *, pixel_format: str = "YU12") -> None:
+        self._virtual_camera_state = "STARTING"
+        self._virtual_camera_error = ""
+        try:
+            previous, self._output = self._output, None
+            if previous is not None:
+                previous.close()
+            output = VirtualCameraOutput(device, 1280, 720, self.FPS, pixel_format)
+            output.start()
+        except Exception as exc:
+            self._virtual_camera_state = "ERROR"
+            self._virtual_camera_error = str(exc)
+            logger.exception("Could not start virtual camera output on %s", device)
+            raise
         self._output = output
+        self._virtual_camera_state = "RUNNING"
+        logger.info("Virtual camera output started on %s (1280x720, 30 FPS, YU12)", device)
 
     def stop_virtual_camera(self) -> None:
         output, self._output = self._output, None
         if output is not None:
             output.close()
+        self._virtual_camera_state = "STOPPED"
+        self._virtual_camera_error = ""
 
     def submit_frame(
         self,
@@ -243,8 +261,8 @@ class ReactionRuntime:
             "compositing_ms": self._last_compose_ms,
             "trigger_to_visible_ms": tuple(self._trigger_latencies),
             "output_frames": self._output_count,
-            "virtual_camera": asdict(sink) if sink else {},
-            "error": self._error or (sink.error if sink else ""),
+            "virtual_camera": asdict(sink) if sink else {"state": self._virtual_camera_state},
+            "error": self._virtual_camera_error or self._error or (sink.error if sink else ""),
             "asset_cache": self.assets.cache.stats,
             "command_queue_depth": self._commands.qsize(),
             "event_queue_depth": self.engine._queue.qsize(),

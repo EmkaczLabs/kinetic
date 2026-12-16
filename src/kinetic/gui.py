@@ -969,6 +969,7 @@ class GuiBackend(QObject):
         notify=reactions_changed,
     )
     reactionError = Property(str, lambda self: str(self._reaction_stats.get("error", "")), notify=reactions_changed)
+    virtualCameraState = Property(str, lambda self: str(self._reaction_stats.get("virtual_camera", {}).get("state", "STOPPED")), notify=reactions_changed)
     virtualCameraRunning = Property(bool, lambda self: bool(self._virtual_camera_stat("running")), notify=reactions_changed)
     virtualCameraOutputFps = Property(float, lambda self: float(self._virtual_camera_stat("output_fps") or 0.0), notify=reactions_changed)
     virtualCameraRepeatedFps = Property(float, lambda self: float(self._virtual_camera_stat("repeated_fps") or 0.0), notify=reactions_changed)
@@ -1429,19 +1430,37 @@ class GuiBackend(QObject):
 
     @Slot(str)
     def startVirtualCamera(self, device: str) -> None:
+        self._reaction_stats = {
+            **self._reaction_stats,
+            "virtual_camera": {"state": "STARTING"},
+            "error": "",
+        }
+        self.reactions_changed.emit()
+        # Yield once so QML paints STARTING before device and FFmpeg initialization.
+        QTimer.singleShot(0, lambda selected=device: self._start_virtual_camera(selected))
+
+    def _start_virtual_camera(self, device: str) -> None:
         try:
             self._reaction_runtime.set_virtual_camera(device)
-            self.reactions_changed.emit()
+            self._refresh_reaction_state()
         except Exception as exc:  # noqa: BLE001 - driver errors vary by kernel and device.
+            self._refresh_reaction_state()
             self._on_error(f"Could not start virtual camera: {exc}")
+            self.reactions_changed.emit()
 
     @Slot()
     def stopVirtualCamera(self) -> None:
         try:
             self._reaction_runtime.stop_virtual_camera()
-            self.reactions_changed.emit()
+            self._refresh_reaction_state()
         except Exception as exc:  # noqa: BLE001
+            self._reaction_stats = {
+                **self._reaction_stats,
+                "virtual_camera": {"state": "ERROR"},
+                "error": f"Could not stop virtual camera: {exc}",
+            }
             self._on_error(f"Could not stop virtual camera: {exc}")
+            self.reactions_changed.emit()
 
     @Slot(str)
     def setDelegate(self, delegate: str) -> None:

@@ -201,7 +201,8 @@ Reaction presets start disabled. Camera processing and bundled demo assets are
 local; microphone analysis starts disabled and must be explicitly enabled. To
 install the optional audio capture dependency, run `uv sync --extra audio`.
 
-Virtual-camera output is paced separately at 1280×720 and 30 FPS. When the
+Virtual-camera output is paced separately at 1280×720 and 30 FPS using the
+system FFmpeg V4L2 muxer and YU12 output. Install `ffmpeg` if needed. When the
 physical camera supplies fewer frames, Kinetic repeats its latest frame. On Arch
 or CachyOS, install `v4l2loopback-dkms` and headers for the running kernel if
 the module is missing. To create `/dev/video10` for one session:
@@ -211,9 +212,8 @@ sudo modprobe v4l2loopback devices=1 video_nr=10 card_label="Kinetic Virtual Cam
 ```
 
 Then choose `/dev/video10` in Reaction Studio. Kinetic does not load the module
-or change system configuration itself. See [the Phase 3 guide](docs/phase3.md)
-for troubleshooting and the outstanding OBS, Discord and Chromium acceptance
-checks.
+or change system configuration itself. The GUI reports STARTING, RUNNING,
+STOPPED or ERROR and shows actionable startup failures. See the [Phase 3 guide](docs/phase3.md) for troubleshooting and the remaining manual consumer acceptance checks.
 
 A camera serves one program at a time. To use the camera in OBS at the same
 time, start the OBS Virtual Camera and run with `--camera /dev/video9` (or

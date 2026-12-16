@@ -62,11 +62,21 @@ sudo modprobe v4l2loopback devices=1 video_nr=10 card_label="Kinetic Virtual Cam
 ```
 
 Check that `/dev/video10` is unused first. Select that node in Reaction Studio.
-Kinetic writes 1280×720 at 30 FPS independently of physical capture and reports
-output writes, unique/repeated frames, frame age and dropped writes. At a slower
-camera rate it repeats the newest captured image. Device discovery filters the
-virtual output from the physical-camera auto-selection list. Kinetic does not
-install/load kernel modules or write system configuration.
+Kinetic requires the system `ffmpeg` executable and writes 1280×720 YU12
+(FFmpeg `yuv420p`) at 30 FPS independently of physical capture. The FFmpeg
+V4L2 muxer is used because OpenCV's V4L2 backend supports camera capture but
+does not provide a V4L2 `VideoWriter` in the packaged build. Kinetic reports
+STARTING, RUNNING, STOPPED or ERROR, along with output writes,
+unique/repeated frames, frame age and dropped writes. At a slower camera rate it
+repeats the newest captured image. Device discovery filters the virtual output
+from the physical-camera auto-selection list. Kinetic does not install/load
+kernel modules or write system configuration.
+
+Startup errors appear in Reaction Studio and include actionable device,
+permission or format guidance. Detailed FFmpeg and thread failures are logged to
+the terminal. The selected device node must be writable by the user. On Arch
+and CachyOS, membership in the `video` group normally provides access, followed
+by a new login session.
 
 Useful diagnostics:
 
@@ -96,9 +106,17 @@ and effect inspector sizing. The final reviewed captures are
 `/tmp/kinetic-reaction-studio-phase3-final.png` (1280×820) and
 `/tmp/kinetic-reaction-studio-phase3-final-small.png` (960×640). The preview
 and controls fit horizontally at minimum width; the sidebar scrolls vertically.
-A v4l2loopback node is not loaded;
-OBS, Discord and Chromium consumer compatibility are untested. Do not treat
-automated output-writer tests as hardware acceptance.
+A v4l2loopback node was unavailable during that GUI screenshot review. OBS,
+Discord and Chromium consumer compatibility were not established by that run.
+Do not treat automated output-writer tests as hardware acceptance.
+
+On 2026-12-16, the actual CachyOS host had `v4l2loopback` loaded and
+`/dev/video10` advertised YU12 1280×720 at 30 FPS with `exclusive_caps=1`.
+Kinetic's FFmpeg-backed writer then delivered a live stream that a separate
+FFmpeg V4L2 capture read successfully for 8 frames. This verifies Kinetic's
+device frame delivery and clean shutdown. The user's prior Discord check used
+an FFmpeg test pattern. Discord discovery and rendering of Kinetic's own output
+remain open until the user verifies them manually.
 
 The Performance Lab reports command/event/asset-load queue depths alongside
 event-loop delay, preview age, CPU/GPU, RAM/VRAM, inference and virtual-camera

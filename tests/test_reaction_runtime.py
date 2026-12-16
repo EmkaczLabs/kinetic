@@ -4,11 +4,35 @@ import time
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from kinetic.asset_manager import AssetManager
 from kinetic.reaction_rules import EffectSpec, ReactionRuleDefinition, ReactionRuleStore
 from kinetic.reaction_runtime import ReactionRuntime
 from kinetic.reactions import ReactionEvent
+
+
+def test_virtual_camera_start_failure_is_retained_as_error(tmp_path: Path, monkeypatch) -> None:
+    runtime = ReactionRuntime(
+        assets=AssetManager(tmp_path / "assets"),
+        rule_store=ReactionRuleStore(tmp_path / "config" / "rules.json"),
+    )
+
+    class BrokenOutput:
+        def __init__(self, *_args, **_kwargs) -> None:
+            pass
+
+        def start(self) -> None:
+            raise RuntimeError("device rejected YU12")
+
+    monkeypatch.setattr("kinetic.reaction_runtime.VirtualCameraOutput", BrokenOutput)
+    with pytest.raises(RuntimeError, match="device rejected YU12"):
+        runtime.set_virtual_camera("/dev/video10")
+
+    stats = runtime.stats()
+    assert stats["virtual_camera"]["state"] == "ERROR"
+    assert "device rejected YU12" in stats["error"]
+    runtime.close()
 
 
 def test_laughter_random_asset_composes_then_expires_to_clean_output(tmp_path: Path) -> None:

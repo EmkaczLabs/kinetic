@@ -30,6 +30,7 @@ ApplicationWindow {
         readonly property color pink: "#f28ac8"
         readonly property color green: "#83d6a5"
         readonly property color amber: "#efbd76"
+        readonly property color error: "#f28a8a"
     }
     property int page: 0
     property bool editingPlacement: false
@@ -493,19 +494,23 @@ ApplicationWindow {
                                 }
                             }
                             Rectangle {
-                                Layout.fillWidth: true; radius: 11; color: theme.surface; border.color: theme.stroke; border.width: 1; implicitHeight: 116
+                                Layout.fillWidth: true; radius: 11; color: theme.surface; border.color: theme.stroke; border.width: 1; implicitHeight: 132
                                 ColumnLayout { anchors.fill: parent; anchors.margins: 14; spacing: 8
                                     RowLayout { Layout.fillWidth: true
                                         Text { text: "Virtual camera"; color: theme.text; font.pixelSize: 12; font.weight: Font.DemiBold }
                                         Item { Layout.fillWidth: true }
-                                Text { text: backend.virtualCameraRunning ? "RUNNING" : "STOPPED"; color: backend.virtualCameraRunning ? theme.green : theme.muted; font.pixelSize: 9 }
+                                Text {
+                                    text: backend.virtualCameraState
+                                    color: backend.virtualCameraState === "RUNNING" ? theme.green : backend.virtualCameraState === "ERROR" ? theme.error : backend.virtualCameraState === "STARTING" ? theme.amber : theme.muted
+                                    font.pixelSize: 9; font.weight: Font.DemiBold
+                                }
                                     }
                                     RowLayout { Layout.fillWidth: true
                                         ComboBox { id: virtualDevice; Layout.fillWidth: true; model: backend.virtualCameraDevices; textRole: "path"; displayText: currentIndex >= 0 ? currentText : "No camera devices discovered" }
-                                        StudioButton { text: "Start 720p · 30"; accent: true; enabled: backend.virtualCameraDevices.length > 0; onClicked: backend.startVirtualCamera(virtualDevice.currentText) }
+                                        StudioButton { objectName: "virtualCameraStartButton"; text: backend.virtualCameraState === "STARTING" ? "Starting…" : "Start 720p · 30"; accent: true; enabled: backend.virtualCameraDevices.length > 0 && backend.virtualCameraState !== "STARTING" && backend.virtualCameraState !== "RUNNING"; onClicked: backend.startVirtualCamera(virtualDevice.currentText) }
                                         StudioButton { text: "Stop"; onClicked: backend.stopVirtualCamera() }
                                     }
-                                    Text { Layout.fillWidth: true; text: backend.reactionError || "Output cadence is independent of physical capture; stale frames are repeated."; color: backend.reactionError ? theme.amber : theme.muted; font.pixelSize: 10; elide: Text.ElideRight }
+                                    Text { Layout.fillWidth: true; text: backend.reactionError || "Output cadence is independent of physical capture; stale frames are repeated."; color: backend.reactionError ? theme.error : theme.muted; font.pixelSize: 10; wrapMode: Text.Wrap }
                                 }
                             }
                         }

@@ -7,6 +7,7 @@ from types import SimpleNamespace
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PySide6.QtCore import QMetaObject, QObject
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtWidgets import QApplication
 
@@ -60,6 +61,47 @@ def test_qt_quick_application_loads_offscreen(tmp_path: Path, monkeypatch) -> No
     assert backend.selectedEffect["z_order"] == 4
     backend._on_overlays({"expression_scores": {"smile": 0.75}})
     assert backend.expressionScores["smile"] == 0.75
+    backend.closeWorker()
+    engine.deleteLater()
+    app.processEvents()
+
+
+def test_virtual_camera_qml_slot_publishes_starting_and_error(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))
+    app = QApplication.instance() or QApplication([])
+    provider = FrameProvider()
+    args = Namespace(profile=None, camera="auto", width=1280, height=720, fps=30)
+    backend = GuiBackend(provider, args, autostart=False)
+    backend._virtual_camera_devices = [{"path": "/dev/video10", "name": "Kinetic Virtual Camera", "driver": "v4l2loopback"}]
+    engine = QQmlApplicationEngine()
+    engine.addImageProvider("kinetic", provider)
+    backend.setParent(engine)
+    engine.rootContext().setContextProperty("backend", backend)
+    ui_path = Path(__file__).parents[1] / "src" / "kinetic" / "ui" / "Main.qml"
+    engine.load(str(ui_path))
+    assert engine.rootObjects()
+
+    class BrokenOutput:
+        def __init__(self, *_args, **_kwargs) -> None:
+            pass
+
+        def start(self) -> None:
+            raise RuntimeError("device rejected YU12 1280x720 at 30 FPS")
+
+    monkeypatch.setattr("kinetic.reaction_runtime.VirtualCameraOutput", BrokenOutput)
+    root = engine.rootObjects()[0]
+    root.setProperty("page", 6)
+    app.processEvents()
+    start_button = root.findChild(QObject, "virtualCameraStartButton")
+    assert start_button is not None
+    assert QMetaObject.invokeMethod(start_button, "click")
+    assert backend.virtualCameraState == "STARTING"
+    app.processEvents()
+
+    assert backend.virtualCameraState == "ERROR"
+    assert "device rejected YU12" in backend.reactionError
+    assert "Could not start virtual camera" in backend.error
     backend.closeWorker()
     engine.deleteLater()
     app.processEvents()

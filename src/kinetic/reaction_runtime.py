@@ -58,6 +58,8 @@ class ReactionRuntime:
         self.engine = ReactionEngine(
             list(self.rules.values()), self._enqueue_command, self.assets.collection_assets,
         )
+        # GUI edits and scheduler evaluation must observe one authoritative map.
+        self.engine.rules = self.rules
         self._lock = threading.Lock()
         self._latest_frame: np.ndarray | None = None
         self._latest_timestamp = 0.0
@@ -68,6 +70,7 @@ class ReactionRuntime:
         self._virtual_camera_state = "STOPPED"
         self._virtual_camera_error = ""
         self._enabled = True
+        self._enable_reason = "enabled"
         self._pending_assets: list[tuple[EffectCommand, Future[DecodedAsset]]] = []
         self._last_compose_ms = 0.0
         self._trigger_latencies: list[float] = []
@@ -91,12 +94,18 @@ class ReactionRuntime:
         *,
         status: str = "ok",
         command: EffectCommand | None = None,
+        event: ReactionEvent | None = None,
         asset_id: str | None = None,
         detail: str = "",
     ) -> None:
         record: dict[str, object] = {"time": time.strftime("%H:%M:%S"), "stage": stage, "status": status}
         if command is not None:
             record.update({"rule_id": command.rule_id, "action": command.action, "asset_id": command.asset_id or ""})
+        if event is not None:
+            record.update({
+                "event": event.name, "source": event.source, "phase": event.phase,
+                "confidence": round(event.confidence, 3),
+            })
         if asset_id:
             record["asset_id"] = asset_id
         if detail:
@@ -164,7 +173,10 @@ class ReactionRuntime:
         if self._enabled:
             self.engine.publish(event)
         else:
-            self._record_pipeline("event", status="rejected", detail=f"{event.name} rejected because reactions are globally disabled")
+            self._record_pipeline(
+                "event", status="rejected", event=event,
+                detail=f"global reactions are disarmed ({self._enable_reason})",
+            )
 
     def set_rule_enabled(self, rule_id: str, enabled: bool) -> None:
         rule = self.rules[rule_id]
@@ -195,13 +207,15 @@ class ReactionRuntime:
         else:
             self._record_pipeline("manual_test", status="rejected", detail="reactions are globally disabled")
 
-    def set_enabled(self, enabled: bool) -> None:
+    def set_enabled(self, enabled: bool, *, reason: str = "user setting") -> None:
         self._enabled = enabled
+        self._enable_reason = reason if not enabled else "armed"
         if not enabled:
             self.engine.emergency_stop()
+        self._record_pipeline("state", status="armed" if enabled else "disarmed", detail=self._enable_reason)
 
     def emergency_stop(self) -> None:
-        self.set_enabled(False)
+        self.set_enabled(False, reason="emergency stop")
 
     def _enqueue_command(self, command: EffectCommand) -> None:
         if command.action == "cancel_all":
@@ -354,6 +368,12 @@ class ReactionRuntime:
             "event_queue_depth": self.engine._queue.qsize(),
             "pending_asset_loads": len(self._pending_assets),
             "reactions_enabled": self._enabled,
+            "reaction_state_reason": self._enable_reason,
+            "rules_in_sync": self.rules is self.engine.rules,
+            "rule_states": {
+                rule_id: {"enabled": rule.enabled, "trigger": rule.trigger, "threshold": rule.threshold}
+                for rule_id, rule in self.rules.items()
+            },
             "diagnostics": {
                 **pipeline,
                 "engine": self.engine.diagnostics,

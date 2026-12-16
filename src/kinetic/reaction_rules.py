@@ -30,7 +30,8 @@ RetriggerMode = Literal["ignore", "restart", "stack", "replace"]
 
 def canonical_trigger_name(name: str) -> str:
     """Normalize expression aliases while preserving the original event for diagnostics."""
-    normalized = re.sub(r"(?<!^)(?=[A-Z])", "_", name).casefold().replace("-", "_")
+    normalized = re.sub(r"(?<!^)(?=[A-Z])", "_", name.strip())
+    normalized = re.sub(r"[\s-]+", "_", normalized).casefold()
     return {"jaw_open": "mouth_open", "jawopen": "mouth_open", "mouthopen": "mouth_open"}.get(normalized, normalized)
 
 
@@ -280,6 +281,10 @@ class ReactionEngine:
         self._generation += 1
         self._active_toggles.clear()
         self._active_triggers.clear()
+        self._pending_since.clear()
+        self._fired_in_current.clear()
+        self._last_fired.clear()
+        self._record_diagnostic("scheduler_reset", reason="emergency_stop")
         self.emit(EffectCommand(
             "cancel_all", "emergency", timestamp if timestamp is not None else time.monotonic(),
             generation=self._generation,
@@ -301,10 +306,16 @@ class ReactionEngine:
     def _rejection_reason(self, rule: ReactionRuleDefinition, event: ReactionEvent) -> str:
         if canonical_trigger_name(rule.trigger) != canonical_trigger_name(event.name):
             return "trigger_mismatch"
-        if not rule.enabled:
-            return "rule_disabled"
         if rule.source not in (event.source, "any"):
             return "source_mismatch"
+        if event.phase not in ("start", "update", "end", "manual"):
+            return "unsupported_phase"
+        # End events must close hold/toggle state even when confidence has fallen
+        # below threshold or the rule was disabled while the gesture was active.
+        if event.phase == "end":
+            return ""
+        if not rule.enabled:
+            return "rule_disabled"
         metadata = dict(event.metadata)
         if event.confidence < rule.threshold:
             return "confidence_below_threshold"
@@ -313,8 +324,6 @@ class ReactionEngine:
                 return "condition_not_met"
         except (TypeError, ValueError):
             return "condition_value_invalid"
-        if event.phase not in ("start", "update", "end", "manual"):
-            return "unsupported_phase"
         return ""
 
     def _handle_event(self, rule: ReactionRuleDefinition, event: ReactionEvent) -> None:
@@ -340,18 +349,25 @@ class ReactionEngine:
             return
         if event.phase == "update":
             since = self._pending_since.get(rule.id)
-            if (
-                activation != "on_release"
-                and rule.id not in self._fired_in_current
-                and since is not None
-            ):
+            if since is None:
+                # The START may have arrived while this rule was disabled or
+                # below threshold. A qualified sustained UPDATE becomes the
+                # first eligible observation instead of being silently lost.
+                since = event.timestamp
+                self._pending_since[rule.id] = since
+                self._record_diagnostic(
+                    "trigger_resumed", event=event, rule=rule, reason="qualified_update_without_start",
+                )
+            if activation == "on_release":
+                self._record_diagnostic("trigger_deferred", event=event, rule=rule, reason="waiting_for_release")
+            elif rule.id not in self._fired_in_current:
                 if event.timestamp - since < rule.minimum_duration:
                     self._record_diagnostic("trigger_deferred", event=event, rule=rule, reason="minimum_duration")
                 elif self._fire(rule, event.timestamp):
                     self._fired_in_current.add(rule.id)
             return
         if event.phase == "end":
-            since = self._pending_since.pop(rule.id, event.timestamp)
+            since = self._pending_since.pop(rule.id, None)
             self._fired_in_current.discard(rule.id)
             if activation == "while_active":
                 if rule.id in self._active_triggers:
@@ -360,8 +376,13 @@ class ReactionEngine:
                         "stop", rule.id, event.timestamp, priority=rule.priority,
                         generation=self._generation,
                     ))
-            elif activation == "on_release" and event.timestamp - since >= rule.minimum_duration:
-                self._fire(rule, event.timestamp)
+            elif activation == "on_release":
+                if since is None:
+                    self._record_diagnostic("trigger_rejected", event=event, rule=rule, reason="release_without_active_event")
+                elif event.timestamp - since >= rule.minimum_duration:
+                    self._fire(rule, event.timestamp)
+                else:
+                    self._record_diagnostic("trigger_rejected", event=event, rule=rule, reason="minimum_duration")
 
     def _fire(self, rule: ReactionRuleDefinition, timestamp: float, *, manual: bool = False) -> bool:
         if (

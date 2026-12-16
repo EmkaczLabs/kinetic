@@ -526,6 +526,16 @@ ApplicationWindow {
                                     Item { Layout.fillWidth: true }
                                 }
                                 StudioButton { text: "Emergency stop · clean output"; caution: true; Layout.fillWidth: true; onClicked: backend.emergencyStopReactions() }
+                                Text {
+                                    text: backend.reactionEnabled ? "Global reactions are ARMED." : "GLOBAL DISARMED · automatic rules will be rejected."
+                                    color: backend.reactionEnabled ? theme.green : theme.amber
+                                    font.pixelSize: 10; font.weight: Font.DemiBold; wrapMode: Text.Wrap; Layout.fillWidth: true
+                                }
+                                StudioButton {
+                                    visible: !backend.reactionEnabled
+                                    text: "Enable all reactions"; accent: true; Layout.fillWidth: true
+                                    onClicked: backend.setReactionsEnabled(true)
+                                }
                                 Text { text: "Reaction pipeline"; color: theme.text; font.pixelSize: 11; font.weight: Font.DemiBold }
                                 Text { text: backend.reactionPipelineSummary; color: theme.muted; font.pixelSize: 9; wrapMode: Text.Wrap; Layout.fillWidth: true }
                                 Repeater {
@@ -602,7 +612,7 @@ ApplicationWindow {
                                     model: backend.reactionRules
                                     delegate: Rectangle {
                                         required property var modelData
-                                        Layout.fillWidth: true; Layout.preferredHeight: 84; radius: 9; color: theme.raised; border.color: theme.stroke; border.width: 1
+                                        Layout.fillWidth: true; Layout.preferredHeight: 104; radius: 9; color: theme.raised; border.color: theme.stroke; border.width: 1
                                         ColumnLayout { anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 7; anchors.topMargin: 5; anchors.bottomMargin: 3; spacing: 0
                                             RowLayout { Layout.fillWidth: true; spacing: 4
                                                 CheckBox { checked: modelData.enabled; onClicked: backend.setReactionRuleEnabled(modelData.id, checked) }
@@ -611,6 +621,16 @@ ApplicationWindow {
                                                     Text { text: modelData.trigger.split("_").join(" "); color: theme.subtle; font.pixelSize: 9 }
                                                 }
                                                 StudioButton { objectName: "reactionTest_" + modelData.id; text: "Test"; Layout.preferredWidth: 54; onClicked: backend.testReactionRule(modelData.id) }
+                                            }
+                                            Text {
+                                                objectName: "reactionStatus_" + modelData.id
+                                                Layout.fillWidth: true; Layout.preferredHeight: 24
+                                                text: {
+                                                    backend.reactionPipelineSummary
+                                                    return backend.reactionRuleStatus(modelData.id)
+                                                }
+                                                color: text.startsWith("Rejected") || text.startsWith("DISARMED") || text.startsWith("Matched") ? theme.amber : theme.subtle
+                                                font.pixelSize: 8; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight
                                             }
                                             RowLayout { Layout.fillWidth: true; spacing: 4
                                                 Text { text: "Threshold"; color: theme.subtle; font.pixelSize: 9 }

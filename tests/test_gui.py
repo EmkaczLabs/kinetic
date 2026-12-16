@@ -150,7 +150,7 @@ def test_reaction_rule_qml_enablement_persists_and_test_button_delivers(tmp_path
         time.sleep(0.01)
     engine_counts = backend._reaction_runtime.engine.diagnostics["counts"]
     assert engine_counts.get("manual_test") == 1
-    assert backend.reactionPipelineSummary.startswith("Events ")
+    assert backend.reactionPipelineSummary.startswith("ARMED · scheduler rules synced")
     backend.closeWorker()
     engine.deleteLater()
     app.processEvents()

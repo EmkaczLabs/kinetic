@@ -45,6 +45,7 @@ from .metrics import (
     process_resident_memory_mb,
 )
 from .profiles import Profile, ProfileManager
+from .reaction_rules import canonical_trigger_name
 from .reaction_runtime import ReactionRuntime
 from .reactions import FaceAnchor, ReactionEvent
 from .tracking import HandDetection, MediaPipeHandBackend
@@ -797,7 +798,10 @@ class GuiBackend(QObject):
         self._asset_library: list[dict[str, object]] = []
         self._virtual_camera_devices: list[dict[str, str]] = []
         self._reaction_runtime = ReactionRuntime(self._publish_reaction_frame)
-        self._reaction_runtime.set_enabled(self.profile.tracking.reactions)
+        self._reaction_runtime.set_enabled(
+            self.profile.tracking.reactions,
+            reason=f"profile {self.profile.name}",
+        )
         self._selected_rule_id = next(iter(self._reaction_runtime.rules), "")
         self._global_shortcut: GlobalEmergencyShortcut | None = None
         self._global_shortcut_status = "Not registered"
@@ -1100,15 +1104,98 @@ class GuiBackend(QObject):
         pending = int(pending_value) if isinstance(pending_value, (int, float)) else 0
         pipeline_counts = diagnostics.get("counts", {})
         failures = int(pipeline_counts.get("asset:failed", 0)) if isinstance(pipeline_counts, dict) else 0
+        globally_rejected = int(pipeline_counts.get("event:rejected", 0)) if isinstance(pipeline_counts, dict) else 0
         camera = self._reaction_stats.get("virtual_camera", {})
         camera_state = camera.get("state", "STOPPED") if isinstance(camera, dict) else "STOPPED"
         writes = int(camera.get("writes", 0)) if isinstance(camera, dict) else 0
+        if not self._reaction_runtime.enabled:
+            reason = self._reaction_runtime._enable_reason
+            state = f"DISARMED ({reason}) · {globally_rejected} events rejected"
+        else:
+            state = "ARMED"
+        synchronized = self._reaction_runtime.rules is self._reaction_runtime.engine.rules
+        rule_state = "scheduler rules synced" if synchronized else "SCHEDULER RULE MISMATCH"
         return (
-            f"Events {queued} queued · {matched} matched · {rejected} rejected | "
+            f"{state} · {rule_state} | Events {queued} queued · {matched} matched · "
+            f"{rejected} rule rejects · {globally_rejected} global rejects | "
             f"Effects {len(active)} active · {len(rendered)} rendered · {len(skipped)} skipped | "
             f"Assets {pending} loading · {failures} failed | "
             f"Preview {self._processed_published_frames} frames | Camera {camera_state} · {writes} writes"
         )
+
+    @Slot(str, result=str)
+    def reactionRuleStatus(self, rule_id: str) -> str:
+        rule = self._reaction_runtime.rules.get(rule_id)
+        if rule is None:
+            return "Scheduler has no registered rule with this ID."
+        if not self._reaction_runtime.enabled:
+            reason = self._reaction_runtime._enable_reason
+            return f"DISARMED: {reason}. Enable reactions to accept this rule's events."
+        if self._reaction_runtime.rules is not self._reaction_runtime.engine.rules:
+            return "Scheduler rule registration is out of sync with the GUI."
+        if not rule.enabled:
+            return "Rule disabled. Enable it to accept matching events."
+
+        for effect in self._reaction_runtime.compositor.active:
+            if effect.rule_id == rule_id:
+                state = "asset decoded" if effect.asset is not None else "asset pending"
+                remaining = max(0.0, effect.expires_at - time.monotonic()) * 1000
+                return f"Effect active · {state} · {remaining:.0f} ms remaining."
+        for item in self._reaction_runtime._last_rendered_layers:
+            if item.get("rule_id") == rule_id:
+                return f"Effect rendered · {item.get('kind')} layer {item.get('layer')}."
+
+        diagnostics = self._reaction_runtime.engine.diagnostics
+        recent_value = diagnostics.get("recent", [])
+        recent = recent_value if isinstance(recent_value, list) else []
+        records = [
+            item for item in recent
+            if isinstance(item, dict) and item.get("rule_id") == rule_id
+            and item.get("stage") in {
+                "event_rejected", "event_matched", "trigger_resumed", "trigger_deferred",
+                "trigger_rejected", "command_emitted",
+            }
+        ]
+        if not records:
+            return f"Listening for {rule.trigger} at ≥{rule.threshold:.0%}; no matching event received yet."
+        matching = [
+            item for item in records
+            if isinstance(item.get("event"), str)
+            and canonical_trigger_name(str(item["event"])) == canonical_trigger_name(rule.trigger)
+        ]
+        if not matching:
+            mismatch = next((item for item in reversed(records) if item.get("reason") == "trigger_mismatch"), None)
+            if mismatch is not None:
+                return (
+                    f"Listening for {rule.trigger}; latest event {mismatch.get('event')} did not match this trigger."
+                )
+            return f"Listening for {rule.trigger} at ≥{rule.threshold:.0%}; no matching event received yet."
+        meaningful = [
+            item for item in matching
+            if item.get("stage") in {
+                "event_rejected", "trigger_resumed", "trigger_deferred", "trigger_rejected", "command_emitted",
+            }
+        ]
+        item = meaningful[-1] if meaningful else matching[-1]
+        stage = item.get("stage")
+        event = str(item.get("event", rule.trigger))
+        phase = str(item.get("phase", ""))
+        reason = str(item.get("reason", ""))
+        confidence = item.get("confidence")
+        sample = f"{event} {phase}".strip()
+        if isinstance(confidence, (int, float)):
+            sample += f" at {confidence:.0%}"
+        if stage == "event_rejected":
+            return f"Rejected {sample}: {reason.replace('_', ' ')}."
+        if stage == "trigger_deferred":
+            return f"Matched {sample}; waiting for {reason.replace('_', ' ')}."
+        if stage == "trigger_rejected":
+            return f"Matched {sample}; activation suppressed: {reason.replace('_', ' ')}."
+        if stage == "trigger_resumed":
+            return f"Matched sustained {sample}; activating after a missing START."
+        if stage == "command_emitted":
+            return "Automatic reaction command emitted." if reason == "automatic" else "Manual test command emitted."
+        return f"Matched {sample}; scheduler is evaluating activation."
 
     def _reaction_diagnostic_events(self) -> list[dict[str, str]]:
         diagnostics = self._reaction_stats.get("diagnostics", {})
@@ -1366,7 +1453,10 @@ class GuiBackend(QObject):
     def selectProfile(self, name: str) -> None:
         try:
             self.profile = self.profiles.select(name)
-            self._reaction_runtime.set_enabled(self.profile.tracking.reactions)
+            self._reaction_runtime.set_enabled(
+                self.profile.tracking.reactions,
+                reason=f"profile {self.profile.name}",
+            )
             self.profile_changed.emit()
             self._worker.set_profile_requested.emit(self.profile)
             self._worker.set_control_requested.emit(False)
@@ -1390,7 +1480,7 @@ class GuiBackend(QObject):
 
     @Slot(bool)
     def setReactionsEnabled(self, enabled: bool) -> None:
-        self._reaction_runtime.set_enabled(enabled)
+        self._reaction_runtime.set_enabled(enabled, reason="user re-armed reactions" if enabled else "user disabled reactions")
         self.reactions_changed.emit()
 
     @Slot()
